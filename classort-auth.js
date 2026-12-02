@@ -81,7 +81,7 @@
     "member.add": "افزودن کاربر", "member.remove": "حذف کاربر", "member.update": "تغییر نقش/وضعیت کاربر", "member.password": "تغییر رمز کاربر",
     "devices.reset": "ریست دستگاه", "device.register": "ثبت دستگاه جدید", "license.activate": "فعال‌سازی دانشکده",
     "support.grant": "اجازه به پشتیبانی", "support.revoke": "لغو اجازه‌ی پشتیبانی", "support.enter": "ورود پشتیبانی", "support.exit": "خروج پشتیبانی",
-    "support.snapshot": "نسخه‌ی پشتیبان قبل از ویرایش پشتیبانی", "problem.report": "گزارش مشکل",
+    "support.report": "گزارش پایان پشتیبانی", "support.snapshot": "نسخه‌ی پشتیبان قبل از ویرایش پشتیبانی", "problem.report": "گزارش مشکل",
     "owner.license.update": "تغییر لایسنس", "owner.member.disable": "تغییر وضعیت کاربر توسط کلاسورت" };
 
   function errText(e) {
@@ -355,13 +355,27 @@
     let html = "", cls = "";
     if (info.support.mode === "operator") { cls = "op"; html = `حالت پشتیبانی — ${esc(info.tenant.name)} — تا ${jtime(info.support.until)}. ذخیره‌ها روی داده‌ی همین دانشکده اعمال می‌شه. <button class="cls-btn sm" style="background:var(--gold-ink);color:var(--gold)" data-x="exit">خروج از حالت پشتیبانی</button>`; }
     else if (!navigator.onLine) { cls = "warn"; html = "اینترنت قطعه. محاسبه ادامه داره، ولی ذخیره تا وصل شدن انجام نمی‌شه."; }
+    else if (info.support.report) { cls = "info"; html = `<b>گزارش پشتیبانی</b> — ${esc(info.support.report.note)} <button class="cls-btn sm" data-x="rpt">دیدم</button>`; }
     else if (info.support.active_now) { cls = "info"; html = "پشتیبانی کلاسورت الان برای بررسی مشکل در فضای کاری دانشکده‌ست."; }
     else if (info.role === "viewer") { cls = "warn"; html = "دسترسی فقط‌خواندنی: می‌تونی ببینی و چاپ کنی، ولی تغییرات ذخیره نمی‌شه."; }
     if (!html) { if (bar) { bar.remove(); bar = null; } return; }
     if (!bar) { bar = document.createElement("div"); document.body.appendChild(bar); }
     bar.className = "cls-bar " + cls; bar.innerHTML = html;
     const x = bar.querySelector("[data-x=exit]");
-    if (x) x.onclick = async () => { x.disabled = true; try { await rpc("owner_support_exit"); } catch (e) {} location.reload(); };
+    if (x) x.onclick = () => exitSupport();
+    const rp = bar.querySelector("[data-x=rpt]");
+    if (rp) rp.onclick = async () => { rp.disabled = true; try { await rpc("dismiss_support_report", { p_id: info.support.report.id }); } catch (e) {} checkNow(); };
+  }
+  function exitSupport() {
+    const w = modal("خروج از حالت پشتیبانی", `<p style="margin:0 0 12px;color:var(--ink2)">اگر بخواهی یک گزارش کوتاه برای ادمین دانشکده بگذار؛ بعد از خروج، بالای برنامه‌ی او نمایش داده می‌شود.</p>
+      <label class="cls-f">گزارش پشتیبانی<textarea name="note" rows="3" maxlength="2000" placeholder="مثلاً: پشتیبانی انجام شد، لطفاً تماس بگیرید."></textarea></label>
+      <div class="cls-err"></div><button class="cls-btn pri">خروج و ثبت گزارش</button>`);
+    const b = w.querySelector("button.pri"), err = w.querySelector(".cls-err"), ta = w.querySelector("textarea");
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await rpc("owner_support_exit", { p_note: (ta.value || "").trim() || null }); location.reload(); }
+      catch (e) { b.disabled = false; err.textContent = errText(e); }
+    };
   }
   function removeUI() { if (acctBtn) acctBtn.remove(); acctBtn = null; if (bar) bar.remove(); bar = null; document.querySelectorAll(".cls-pop,.cls-modal").forEach((x) => x.remove()); }
   window.addEventListener("online", () => { renderAccount(); renderBars(); checkNow(); });
