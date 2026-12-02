@@ -71,7 +71,7 @@
     license_revoked: ["لایسنس باطل شده", "این لایسنس دیگه معتبر نیست."],
     no_license: ["لایسنس پیدا نشد", "این دانشکده لایسنس فعالی نداره."],
     user_disabled: ["حساب غیرفعاله", "ادمین دانشکده حساب تو رو غیرفعال کرده."],
-    device_limit: ["سقف دستگاه پر شده", "این حساب روی تعداد مجاز دستگاه فعاله. از ادمین دانشکده بخواه «ریست دستگاه» رو برای حسابت بزنه، بعد دوباره وارد شو."],
+    device_limit: ["سقف دستگاه پر شده", "این حساب روی تعداد مجاز دستگاه‌های فعاله. اگر خودت صاحب حسابی، «ریست دستگاه‌های من» رو بزن؛ وگرنه از ادمین دانشکده بخواه «ریست دستگاه» رو برای حسابت بزنه، بعد دوباره امتحان کن."],
     device_unknown: ["دستگاه ثبت نشده", "این دستگاه برای این حساب ثبت نیست. دوباره امتحان کن."],
     offline_start: ["اینترنت لازمه", "برای ورود به کلاسورت باید به اینترنت وصل باشی. بعد از ورود، اگه اینترنت قطع بشه، محاسبه‌ی برنامه ادامه پیدا می‌کنه."],
   };
@@ -232,10 +232,20 @@
 
   function screenLock(reason, extra = "") {
     const [title, body] = LOCK[reason] || ["دسترسی ممکن نیست", "دلیل: " + esc(reason)];
+    const selfReset = reason === "device_limit";
     const el = card(`<h1>کلاسورت</h1><h2>${title}</h2><p>${body}</p>${extra}
-      <div style="display:flex;gap:8px"><button class="cls-btn pri" id="cls-retry">دوباره امتحان کن</button>
-      ${reason === "offline_start" ? "" : `<button class="cls-btn ghost" id="cls-out">خروج از حساب</button>`}</div>`);
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="cls-btn pri" id="cls-retry">دوباره امتحان کن</button>
+      ${selfReset ? `<button class="cls-btn" id="cls-selfdev">ریست دستگاه‌های من</button>` : ""}
+      ${reason === "offline_start" ? "" : `<button class="cls-btn ghost" id="cls-out">خروج از حساب</button>`}</div>
+      <div class="cls-err" id="cls-err"></div>`);
     el.querySelector("#cls-retry").onclick = () => enter();
+    const self = el.querySelector("#cls-selfdev");
+    if (self) self.onclick = async () => {
+      self.disabled = true;
+      const err = el.querySelector("#cls-err");
+      try { await rpc("reset_my_devices"); await enter(); }
+      catch (x) { self.disabled = false; err.textContent = errText(x); }
+    };
     const out = el.querySelector("#cls-out"); if (out) out.onclick = () => signOut();
   }
   const screenLoading = () => card(`<h1>کلاسورت</h1><p style="margin:6px 0 0">در حال بررسی دسترسی…</p>`);
@@ -325,9 +335,9 @@
       <div class="sync">● ${SYNC_TXT[sync.s] || ""}${sync.t ? " — " + esc(sync.t) : ""}</div>
       ${admin ? `<button class="i" data-a="users">کاربران دانشکده</button><button class="i" data-a="activity">تاریخچه‌ی فعالیت</button><button class="i" data-a="support">دسترسی پشتیبانی${info.support.granted_until ? " ●" : ""}</button>` : ""}
       <button class="i" data-a="report">گزارش مشکل</button>
-      ${info.support.mode === "operator" ? "" : `<button class="i" data-a="pass">تغییر رمز</button>`}
+      ${info.support.mode === "operator" ? "" : `<button class="i" data-a="pass">تغییر رمز</button><button class="i" data-a="devices">ریست دستگاه‌های دیگر</button>`}
       <button class="i" data-a="out">خروج</button>`;
-    m.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => { m.remove(); ({ users: openUsers, activity: openActivity, support: openSupport, report: openReport, pass: openAccount, out: signOut })[b.dataset.a](); }));
+    m.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => { m.remove(); ({ users: openUsers, activity: openActivity, support: openSupport, report: openReport, pass: openAccount, devices: resetMyDevices, out: signOut })[b.dataset.a](); }));
   }
   function toggleMenu(anchor) {
     const open = document.querySelector(".cls-pop"); if (open) return open.remove();
@@ -365,6 +375,19 @@
     w.querySelector(".x").onclick = () => w.remove();
     w.addEventListener("click", (e) => { if (e.target === w) w.remove(); });
     document.body.appendChild(w); return w;
+  }
+
+  async function resetMyDevices() {
+    const w = modal("ریست دستگاه‌های دیگر", `<p style="margin:0 0 12px;color:var(--ink2)">همه‌ی دستگاه‌های دیگر این حساب از فهرست خارج می‌شن و فقط همین دستگاه فعال می‌مونه؛ بعداً روی دستگاه‌های دیگه یک بار دوباره وارد شو. اگر به سقف دستگاه خورده‌ای، همین کار یک جای خالی درست می‌کنه.</p>
+      <div class="cls-err"></div><button class="cls-btn pri">ریست کن</button>`);
+    const b = w.querySelector("button.pri"), err = w.querySelector(".cls-err");
+    b.onclick = async () => {
+      b.disabled = true; err.textContent = "";
+      try {
+        const r = await rpc("reset_my_devices");
+        w.remove(); notify(r && r.removed ? `انجام شد — ${faNum(r.removed)} دستگاه آزاد شد` : "انجام شد");
+      } catch (x) { b.disabled = false; err.textContent = x.message; }
+    };
   }
 
   function openAccount() {
