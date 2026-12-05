@@ -71,7 +71,7 @@
     license_revoked: ["لایسنس باطل شده", "این لایسنس دیگه معتبر نیست."],
     no_license: ["لایسنس پیدا نشد", "این دانشکده لایسنس فعالی نداره."],
     user_disabled: ["حساب غیرفعاله", "ادمین دانشکده حساب تو رو غیرفعال کرده."],
-    device_limit: ["سقف دستگاه پر شده", "این حساب روی تعداد مجاز دستگاه‌های فعاله. اگر خودت صاحب حسابی، «ریست دستگاه‌های من» رو بزن؛ وگرنه از ادمین دانشکده بخواه «ریست دستگاه» رو برای حسابت بزنه، بعد دوباره امتحان کن."],
+    device_limit: ["سقف دستگاه پر شده", "این حساب روی تعداد مجاز دستگاه‌های فعاله. اگر خودت صاحب حسابی، «ریست دستگاه‌های من» رو بزن (هر ۷ روز یک بار)؛ وگرنه از ادمین دانشکده بخواه «ریست دستگاه» رو برای حسابت بزنه، بعد دوباره امتحان کن."],
     device_unknown: ["دستگاه ثبت نشده", "این دستگاه برای این حساب ثبت نیست. دوباره امتحان کن."],
     offline_start: ["اینترنت لازمه", "برای ورود به کلاسورت باید به اینترنت وصل باشی. بعد از ورود، اگه اینترنت قطع بشه، محاسبه‌ی برنامه ادامه پیدا می‌کنه."],
   };
@@ -79,13 +79,16 @@
   const ROLE = { admin: "ادمین دانشکده", editor: "ویرایشگر", viewer: "فقط‌خواندنی" };
   const ACT = { "workspace.save": "ذخیره‌ی داده", "version.save": "ذخیره‌ی نسخه", "version.delete": "حذف نسخه", "version.restore": "بازگردانی نسخه",
     "member.add": "افزودن کاربر", "member.remove": "حذف کاربر", "member.update": "تغییر نقش/وضعیت کاربر", "member.password": "تغییر رمز کاربر",
-    "devices.reset": "ریست دستگاه", "device.register": "ثبت دستگاه جدید", "license.activate": "فعال‌سازی دانشکده",
+    "devices.reset": "ریست دستگاه", "devices.self_reset": "ریست دستگاه توسط خود کاربر", "device.register": "ثبت دستگاه جدید", "license.activate": "فعال‌سازی دانشکده",
     "support.grant": "اجازه به پشتیبانی", "support.revoke": "لغو اجازه‌ی پشتیبانی", "support.enter": "ورود پشتیبانی", "support.exit": "خروج پشتیبانی",
     "support.report": "گزارش پایان پشتیبانی", "support.snapshot": "نسخه‌ی پشتیبان قبل از ویرایش پشتیبانی", "problem.report": "گزارش مشکل",
     "owner.license.update": "تغییر لایسنس", "owner.member.disable": "تغییر وضعیت کاربر توسط کلاسورت" };
 
   function errText(e) {
     const m = (e && (e.error || e.message || e)) + "";
+    if (/^[\u0600-\u06FF«]/.test(m)) return m;          // already a Persian message
+    const w = m.match(/self_reset_wait\|(\S+)/);
+    if (w) return `ریست دستگاه توسط خودت هر ۷ روز فقط یک بار ممکنه؛ دفعه‌ی بعد از ${jtime(w[1])}. اگه الان لازمه، از ادمین دانشکده بخواه «ریست دستگاه» رو برات بزنه.`;
     if (/Failed to fetch|NetworkError|network|Load failed/i.test(m)) return T.network;
     for (const k in T) if (m.includes(k)) return T[k];
     return "خطا: " + m;
@@ -393,6 +396,7 @@
 
   async function resetMyDevices() {
     const w = modal("ریست دستگاه‌های دیگر", `<p style="margin:0 0 12px;color:var(--ink2)">همه‌ی دستگاه‌های دیگر این حساب از فهرست خارج می‌شن و فقط همین دستگاه فعال می‌مونه؛ بعداً روی دستگاه‌های دیگه یک بار دوباره وارد شو. اگر به سقف دستگاه خورده‌ای، همین کار یک جای خالی درست می‌کنه.</p>
+      <p class="cls-sub" style="margin:0 0 12px">این کار هر ۷ روز فقط یک بار ممکنه و در تاریخچه‌ی دانشکده ثبت می‌شه. اگه زودتر لازم شد، ادمین دانشکده می‌تونه از «کاربران دانشکده» برات ریست کنه.</p>
       <div class="cls-err"></div><button class="cls-btn pri">ریست کن</button>`);
     const b = w.querySelector("button.pri"), err = w.querySelector(".cls-err");
     b.onclick = async () => {
@@ -400,7 +404,7 @@
       try {
         const r = await rpc("reset_my_devices");
         w.remove(); notify(r && r.removed ? `انجام شد — ${faNum(r.removed)} دستگاه آزاد شد` : "انجام شد");
-      } catch (x) { b.disabled = false; err.textContent = x.message; }
+      } catch (x) { b.disabled = false; err.textContent = errText(x); }
     };
   }
 
