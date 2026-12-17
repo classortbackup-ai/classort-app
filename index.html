@@ -153,6 +153,8 @@ table.t td.act{width:40px;text-align:center}
 .empty b{display:block;color:var(--ink);font-size:18px;font-weight:800;margin-bottom:6px}
 
 .chips{display:flex;flex-wrap:wrap;gap:6px}
+.wrap>main{min-width:0}
+.facbar{margin:0 0 14px}.facbar .chip b{font-weight:800;opacity:.7;margin-inline-start:2px}.fac-card .chips .chip .x{color:inherit;opacity:.75;margin-inline-start:4px}
 .chip{border-radius:999px;padding:7px 16px;cursor:pointer;background:var(--field);user-select:none;display:inline-flex;align-items:center;gap:6px;font-weight:500}
 .chip:hover{background:var(--acc-t)}
 .chip.on{background:var(--acc);color:var(--on-acc)}
@@ -165,7 +167,7 @@ table.t td.act{width:40px;text-align:center}
 /* cohorts */
 .coh{border-radius:var(--rc);background:var(--paper);margin-bottom:20px;overflow:hidden}
 .coh-h{display:flex;gap:14px;align-items:flex-end;padding:20px 24px 16px;border-bottom:1px solid var(--line2)}
-.coh-h .name input{font-size:20px;font-weight:800;width:150px;background:transparent}
+.coh-h .name{flex:0 1 380px;min-width:200px}.coh-h .name input{font-size:20px;font-weight:800;width:100%;background:transparent}
 .coh-b{padding:16px 24px 20px}
 .grp{display:inline-flex;align-items:center;gap:6px;border-radius:16px;padding:5px 6px 5px 10px;background:var(--bg)}
 .grp input{padding:5px 8px;background-color:var(--paper)}
@@ -398,7 +400,7 @@ details.locks summary .k{font-size:11px;color:var(--mute)}
   .tt{--rowh:72px}
 }
 @media (max-width:1180px){.outw,.stats{grid-template-columns:1fr}.issues{position:static;max-height:none}.kpis{grid-template-columns:repeat(3,1fr)}}
-@media (max-width:860px){.app{grid-template-columns:1fr}aside.rail{position:static;height:auto;flex-direction:row;padding:10px}nav{flex-direction:row}.rail .mark{margin:0}.wrap{margin:0 8px 8px}main,.top{padding-left:18px;padding-right:18px}.tabs a{font-size:20px}}
+@media (max-width:860px){.app{grid-template-columns:minmax(0,1fr)}aside.rail{position:static;height:auto;flex-direction:row;padding:10px}nav{flex-direction:row}.rail .mark{margin:0}.wrap{margin:0 8px 8px}main,.top{padding-left:18px;padding-right:18px}.tabs a{font-size:20px}}
 
 nav .sep{width:30px;height:1.5px;background:rgba(238,243,248,.25);margin:6px 0;border-radius:1px}
 
@@ -916,17 +918,18 @@ html,body{overflow-x:clip}
 .exsteps li.run,.exsteps li.run+li{border-top-color:transparent}
 /* dividers: straight lines (rounded rows made them curve at the ends) */
 .exsteps li:not(.run){border-radius:0}
+@media (max-width:860px){.coh-h{flex-wrap:wrap}.coh-h .name{flex:1 1 100%}}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#032B43">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preload" href="fonts/Vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
-<script>window.CLASSORT_ENGINE={worker:"cpsat/worker.js?v=41",assets:{
+<script>window.CLASSORT_ENGINE={worker:"cpsat/worker.js?v=42",assets:{
   jspi:{url:"cpsat-jspi",wasmUrl:new URL("cpsat/cp_sat_runtime.wasm",location.href).href},
   asyncify:{url:"cpsat-asyncify",wasmUrl:new URL("cpsat/cp_sat_runtime_asyncify.wasm",location.href).href}}};</script>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=41"></script>
-<script src="classort-auth.js?v=41"></script>
+<script src="config.js?v=42"></script>
+<script src="classort-auth.js?v=42"></script>
 </head>
 <body>
 <div class="app">
@@ -1170,6 +1173,6 @@ function CORE(){
 </script>
 
 
-<script src="app.js?v=41"></script>
+<script src="app.js?v=42"></script>
 </body>
 </html>
