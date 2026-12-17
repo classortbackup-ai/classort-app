@@ -66,6 +66,7 @@ input.time{direction:ltr;text-align:center;width:84px}
 .selpop button:hover{background:var(--field)}
 .selpop button.on{background:var(--acc-t);color:var(--acc);font-weight:700}
 .selpop button:disabled{opacity:.4}
+.selpop .sps{position:sticky;top:-6px;margin:-6px -6px 4px;padding:8px 8px 6px;background:var(--paper);z-index:1}.selpop .sps input{width:100%;box-sizing:border-box;border:0;border-radius:10px;background:var(--field);padding:8px 12px;font:inherit;color:var(--ink);outline:none}.selpop .spn{padding:8px 12px;color:var(--mute);font-size:13px}
 @keyframes pop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 
 /* ===== buttons ===== */
@@ -168,6 +169,16 @@ table.t td.act{width:40px;text-align:center}
 .coh{border-radius:var(--rc);background:var(--paper);margin-bottom:20px;overflow:hidden}
 .coh-h{display:flex;gap:14px;align-items:flex-end;padding:20px 24px 16px;border-bottom:1px solid var(--line2)}
 .coh-h .name{flex:0 1 380px;min-width:200px}.coh-h .name input{font-size:20px;font-weight:800;width:100%;background:transparent}
+.locks .t td select{max-width:100%}
+.lims .lim{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0}.lims .chip{cursor:pointer}
+.srch{display:flex;align-items:center;gap:6px;background:var(--cell);border-radius:999px;padding:4px;flex:0 0 auto}
+.srch input{width:0;padding:0;border:0;background:transparent;opacity:0;transition:width .2s,opacity .2s;font:inherit;color:inherit;outline:none}
+.srch.open input{width:230px;opacity:1;padding:4px 10px}
+.srch .sqn{font-size:12px;color:var(--mute);white-space:nowrap}
+.srch .sbtn{width:36px;height:36px;border-radius:50%;border:0;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer}
+.srch.has .sbtn{background:var(--acc);color:#fff}
+.sdim{opacity:.15!important;filter:grayscale(1)}
+@media (max-width:860px){.top{flex-wrap:wrap}.srch{order:9}.srch.open{flex:1 1 100%}.srch.open input{width:auto;flex:1;min-width:0}}
 .coh-b{padding:16px 24px 20px}
 .grp{display:inline-flex;align-items:center;gap:6px;border-radius:16px;padding:5px 6px 5px 10px;background:var(--bg)}
 .grp input{padding:5px 8px;background-color:var(--paper)}
@@ -924,12 +935,12 @@ html,body{overflow-x:clip}
 <meta name="theme-color" content="#032B43">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preload" href="fonts/Vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
-<script>window.CLASSORT_ENGINE={worker:"cpsat/worker.js?v=42",assets:{
+<script>window.CLASSORT_ENGINE={worker:"cpsat/worker.js?v=43",assets:{
   jspi:{url:"cpsat-jspi",wasmUrl:new URL("cpsat/cp_sat_runtime.wasm",location.href).href},
   asyncify:{url:"cpsat-asyncify",wasmUrl:new URL("cpsat/cp_sat_runtime_asyncify.wasm",location.href).href}}};</script>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=42"></script>
-<script src="classort-auth.js?v=42"></script>
+<script src="config.js?v=43"></script>
+<script src="classort-auth.js?v=43"></script>
 </head>
 <body>
 <div class="app">
@@ -946,7 +957,7 @@ html,body{overflow-x:clip}
   </div>
 </aside>
 <div class="wrap">
-  <header class="top"><div class="ttl"><div class="tabs" id="tabs"></div><p id="tdesc"></p></div><span class="sp"></span><div id="tacts" class="tacts"></div></header>
+  <header class="top"><div class="ttl"><div class="tabs" id="tabs"></div><p id="tdesc"></p></div><span class="sp"></span><div id="tacts" class="tacts"></div><div class="srch" id="srch"><input id="sq" autocomplete="off"><span id="sqn" class="sqn"></span><button id="sbtn" class="sbtn" title="جست‌وجو (Ctrl+F)" aria-label="جست‌وجو"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button></div></header>
   <main></main>
 </div>
 </div>
@@ -996,7 +1007,9 @@ function CORE(){
         for(let s=0;s<Sn;s++){const v=a[o+s];if(v>1)ov+=v-1;if(v>0){n++;if(f<0)f=s;l=s;if(na&&na[o+s])nh++}}
         if(f>=0){dy++;for(let s=f+1;s<l;s++)if(!brk[s]&&a[o+s]===0)gp++}if(maxH>0&&n>maxH)hx+=n-maxH}
       return[ov,gp,max>0&&dy>max?dy-max:0,dy,hx,nh]}
-    const pCost=p=>{const q=P.profs[p],c=comp(pO[p],q.max,q.maxH,pNA[p]);return W.ov*(c[0]+c[4]+c[5])+W.pgap*c[1]+W.pdays*c[2]+W.pday*c[3]};
+    const secsOfMk=new Map();K.forEach((k,i)=>{(secsOfMk.get(k.mk)||secsOfMk.set(k.mk,[]).get(k.mk)).push(i)});
+    const limEx=p=>{const L=P.profs[p].lim;if(!L||!L.length)return 0;let x=0;for(const[n,mks]of L){let g=0;for(const mk of mks)if((secsOfMk.get(mk)||[]).some(k=>PF[k]===p))g++;if(g>n)x+=g-n}return x};
+    const pCost=p=>{const q=P.profs[p],c=comp(pO[p],q.max,q.maxH,pNA[p]);return W.ov*(c[0]+c[4]+c[5]+limEx(p))+W.pgap*c[1]+W.pdays*c[2]+W.pday*c[3]};
     const gCost=g=>{const c=comp(gO[g],P.groups[g].max,0,null);return W.ov*c[0]+W.sgap*c[1]+W.sdays*c[2]+W.sday*c[3]};
     const rCost=r=>{const a=rO[r];let ov=0;for(let c=0;c<N;c++)if(a[c]>1)ov+=a[c]-1;return W.ov*ov};
     const priOf=k=>{const p=PF[k];if(p<0)return 6;for(const e of K[k].elig)if(e[0]===p)return e[1];return 6};
@@ -1007,8 +1020,10 @@ function CORE(){
     const kCost=k=>{const[dup,adj,rm,rule]=kParts(k);return W.ov*dup+(rule==='gap1'?W.ov:W.adj)*adj+W.room*rm+(PF[k]<0?W.ov:W.pri*(priOf(k)-1))};
     const bParts=b=>{const st=new Set();for(const i of P.bundles[b]){if(T[i]<0)continue;const e=S[i].dom[T[i]];st.add(e[0]*Sn+e[1])}return st.size>1?st.size-1:0};
     const bCost=b=>W.par*bParts(b);
+    S.forEach(s=>{if(s.pl&&!s.plS)s.plS=s.pl.map(L=>[L[0],new Set(L[1])])});
+    const plBad=i=>{const s=S[i];if(!s.plS||T[i]<0)return 0;const e=s.dom[T[i]],c=e[0]*Sn+e[1];let n=0;for(const L of s.plS)if(PF[s.sec]===L[0]&&!L[1].has(c))n++;return n};
     const exOf=i=>{const s=S[i],r=RM[i];let v=0;if(r>=0&&fbs[i].has(r))v+=W.fb;
-      if(s.rl)for(const L of s.rl)if((L[1]<0||PF[s.sec]===L[1])&&r!==L[0])v+=W.ov;return v};
+      if(s.rl)for(const L of s.rl)if((L[1]<0||PF[s.sec]===L[1])&&r!==L[0])v+=W.ov;v+=W.ov*plBad(i);return v};
     const pc=new Float64Array(NP),gc=new Float64Array(NG),rc=new Float64Array(rO.length),kc=new Float64Array(K.length),bc=new Float64Array(P.bundles.length);
     let total=0;
 
@@ -1049,12 +1064,15 @@ function CORE(){
       if(R()<0.6){const pr=rr.filter(r=>!fbs[i].has(r));if(pr.length)return pr[R()*pr.length|0]}return rr[R()*rr.length|0]};
     const secRoom=i=>{for(const j of secSes[S[i].sec])if(j!==i&&RM[j]>=0)return RM[j];return-1};
 
+    // teacher locks: a teacher that must give a course takes one of its sections from the start
+    (P.plMust||[]).forEach(([p,ks])=>{if(ks.some(k=>K[k].fixP===p))return;const k=ks.find(k=>K[k].fixP<0&&K[k].elig.some(e=>e[0]===p));if(k!=null)K[k].fixP=p});
     // 1) professors: most constrained sections first, best priority with free capacity, spread load
     const load0=new Float64Array(NP);
-    const korder=K.map((k,i)=>i).sort((a,b)=>K[a].elig.length-K[b].elig.length);
+    const korder=K.map((k,i)=>i).sort((a,b)=>((K[b].fixP>=0)-(K[a].fixP>=0))||K[a].elig.length-K[b].elig.length);
+    const limBlock=(p,mk)=>{const L=P.profs[p].lim;if(!L)return false;for(const[n,mks]of L){if(!mks.includes(mk))continue;if((secsOfMk.get(mk)||[]).some(k=>PF[k]===p))continue;let g=0;for(const m of mks)if(m!==mk&&(secsOfMk.get(m)||[]).some(k=>PF[k]===p))g++;if(g>=n)return true}return false};
     for(const k of korder){let best=-1,bs=Infinity;const h=K[k].h;
       if(K[k].fixP>=0){PF[k]=K[k].fixP;cnt[K[k].mk*NP+PF[k]]++;load0[PF[k]]+=h;continue}
-      for(const[p,pri]of K[k].elig){if(cnt[K[k].mk*NP+p]>=capOf(p,K[k].mk))continue;const sc=pri*10+load0[p]/Math.max(1,P.profs[p].avail)*20+R();if(sc<bs){bs=sc;best=p}}
+      for(const[p,pri]of K[k].elig){if(cnt[K[k].mk*NP+p]>=capOf(p,K[k].mk)||limBlock(p,K[k].mk))continue;const sc=pri*10+load0[p]/Math.max(1,P.profs[p].avail)*20+R();if(sc<bs){bs=sc;best=p}}
       PF[k]=best;if(best>=0){cnt[K[k].mk*NP+best]++;load0[best]+=h}}
     log&&log('assign',K.filter((k,i)=>PF[i]>=0).length);
     // 2) times: greedy, most constrained first
@@ -1088,7 +1106,7 @@ function CORE(){
           if(hardB<lastHard){lastHard=hardB;log&&log('hard',hardB)}}}
       it++;let ch=[],pch=null;const u=R();
       if(u<0.08&&profSecs.length){const k=profSecs[R()*profSecs.length|0],el=K[k].elig,e=el[R()*el.length|0],p=e[0];
-        if(p===PF[k]||cnt[K[k].mk*NP+p]>=capOf(p,K[k].mk))continue;pch=[[k,p]]}
+        if(p===PF[k]||cnt[K[k].mk*NP+p]>=capOf(p,K[k].mk)||limBlock(p,K[k].mk))continue;pch=[[k,p]]}
       else if(u<0.14&&swapPools.length){const pool=swapPools[R()*swapPools.length|0],a=pool[R()*pool.length|0],b=pool[R()*pool.length|0];
         if(a===b||PF[a]===PF[b]||K[a].fixP>=0||K[b].fixP>=0)continue;
         if(!K[a].elig.some(e=>e[0]===PF[b])||!K[b].elig.some(e=>e[0]===PF[a]))continue;pch=[[a,PF[b]],[b,PF[a]]]}
@@ -1115,12 +1133,12 @@ function CORE(){
     }
     load(bT,bR,bP);
     const c={ov:0,sgap:0,sdays:0,pgap:0,pdays:0,fb:0,par:0,adj:0,hx:0,na:0,nop:0,pri:0};
-    for(let p=0;p<NP;p++){const q=P.profs[p],x=comp(pO[p],q.max,q.maxH,pNA[p]);c.ov+=x[0];c.pgap+=x[1];c.pdays+=x[2];c.hx+=x[4];c.na+=x[5]}
+    for(let p=0;p<NP;p++){const q=P.profs[p],x=comp(pO[p],q.max,q.maxH,pNA[p]);c.ov+=x[0]+limEx(p);c.pgap+=x[1];c.pdays+=x[2];c.hx+=x[4];c.na+=x[5]}
     for(let g=0;g<NG;g++){const x=comp(gO[g],P.groups[g].max,0,null);c.ov+=x[0];c.sgap+=x[1];c.sdays+=x[2]}
     for(let r=0;r<rO.length;r++){const a=rO[r];for(let x=0;x<N;x++)if(a[x]>1)c.ov+=a[x]-1}
     for(let k=0;k<K.length;k++){const[dup,adj,,rule]=kParts(k);c.ov+=dup;if(rule==='gap1')c.ov+=adj;else c.adj+=adj;if(PF[k]<0)c.nop++;else c.pri+=priOf(k)-1}
     for(let b=0;b<bc.length;b++)c.par+=bParts(b);
-    let rl=0;for(let i=0;i<S.length;i++){if(RM[i]>=0&&fbs[i].has(RM[i]))c.fb++;const s=S[i];if(s.rl)for(const L of s.rl)if((L[1]<0||PF[s.sec]===L[1])&&RM[i]!==L[0])rl++}
+    let rl=0;for(let i=0;i<S.length;i++){if(RM[i]>=0&&fbs[i].has(RM[i]))c.fb++;const s=S[i];if(s.rl)for(const L of s.rl)if((L[1]<0||PF[s.sec]===L[1])&&RM[i]!==L[0])rl++;rl+=plBad(i)}
     c.ov+=c.hx+c.na+c.nop+rl;
     const assign={},profMap={};
     S.forEach((s,i)=>{if(T[i]>=0){const e=s.dom[T[i]];assign[s.sid]={d:P.days[e[0]],s:e[1],r:RM[i]>=0?P.roomIds[RM[i]]:null}}});
@@ -1173,6 +1191,6 @@ function CORE(){
 </script>
 
 
-<script src="app.js?v=42"></script>
+<script src="app.js?v=43"></script>
 </body>
 </html>
