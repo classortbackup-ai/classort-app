@@ -179,6 +179,9 @@ table.t td.act{width:40px;text-align:center}
 .srch.has .sbtn{background:var(--acc);color:#fff}
 .sdim{opacity:.15!important;filter:grayscale(1)}
 @media (max-width:860px){.top{flex-wrap:wrap}.srch{order:9}.srch.open{flex:1 1 100%}.srch.open input{width:auto;flex:1;min-width:0}}
+.pattabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.pattabs button{border:0;border-radius:999px;padding:7px 14px;background:var(--field);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}.pattabs button.on{background:var(--acc);color:#fff}.pattabs button small{opacity:.8;font-weight:500;margin-inline-start:4px}.pattabs button.add{background:none;border:1px dashed var(--line2);color:var(--acc)}
+.patbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:0 0 12px}.patsum{margin:10px 0;padding:8px 12px;border-radius:12px;background:var(--acc-t);color:var(--ink);font-size:13px}
+.cohsort .csl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.cohsort .csl li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--field);cursor:grab}.cohsort .csl li.drag{opacity:.4}.cohsort .csl li.over{box-shadow:0 0 0 2px var(--acc) inset}.cohsort .grip{color:var(--mute);font-size:18px}
 .coh-b{padding:16px 24px 20px}
 .grp{display:inline-flex;align-items:center;gap:6px;border-radius:16px;padding:5px 6px 5px 10px;background:var(--bg)}
 .grp input{padding:5px 8px;background-color:var(--paper)}
@@ -935,12 +938,12 @@ html,body{overflow-x:clip}
 <meta name="theme-color" content="#032B43">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preload" href="fonts/Vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
-<script>window.CLASSORT_ENGINE={worker:"cpsat/worker.js?v=43",assets:{
+<script>window.CLASSORT_ENGINE={worker:"cpsat/worker.js?v=44",assets:{
   jspi:{url:"cpsat-jspi",wasmUrl:new URL("cpsat/cp_sat_runtime.wasm",location.href).href},
   asyncify:{url:"cpsat-asyncify",wasmUrl:new URL("cpsat/cp_sat_runtime_asyncify.wasm",location.href).href}}};</script>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=43"></script>
-<script src="classort-auth.js?v=43"></script>
+<script src="config.js?v=44"></script>
+<script src="classort-auth.js?v=44"></script>
 </head>
 <body>
 <div class="app">
@@ -989,6 +992,10 @@ function CORE(){
     const R=rngF(seed),D=P.D,Sn=P.Sn,brk=P.brk,N=D*Sn,S=P.sess,K=P.secs,NCK=P.nCK,NG=P.groups.length,NP=P.profs.length,NK=P.nKeys;
     const pO=P.profs.map(()=>new Int16Array(N)),gO=P.groups.map(()=>new Int16Array(N)),rO=Array.from({length:P.rooms},()=>new Int16Array(N));
     const pNA=P.profs.map(p=>{const m=new Uint8Array(N);for(const c of p.na)m[c]=1;return m});
+    // alternative availability patterns: one active pattern per teacher (PK), switched by its own move
+    const PT=P.profs.map(q=>q.pats&&q.pats.length?q.pats.map(pt=>{const m=new Uint8Array(N);for(const c of pt.na)m[c]=1;return{m,pri:pt.pri}}):null);
+    const PK=new Int32Array(P.profs.length),patProfs=[];PT.forEach((L,p)=>{if(!L)return;patProfs.push(p);let b=0;L.forEach((x,k)=>{if(x.pri<L[b].pri)b=k});PK[p]=b;pNA[p]=L[b].m});
+    const setPK=a=>{for(const p of patProfs){PK[p]=a[p];pNA[p]=PT[p][a[p]].m}};
     const occK=new Array(NG*NCK).fill(null);const ok=(g,c)=>occK[g*NCK+c]||(occK[g*NCK+c]=new Int16Array(N));
     const T=new Int32Array(S.length).fill(-1),RM=new Int32Array(S.length).fill(-1),PF=new Int32Array(K.length).fill(-1);
     const secSes=K.map(()=>[]);S.forEach((s,i)=>secSes[s.sec].push(i));
@@ -1009,7 +1016,10 @@ function CORE(){
       return[ov,gp,max>0&&dy>max?dy-max:0,dy,hx,nh]}
     const secsOfMk=new Map();K.forEach((k,i)=>{(secsOfMk.get(k.mk)||secsOfMk.set(k.mk,[]).get(k.mk)).push(i)});
     const limEx=p=>{const L=P.profs[p].lim;if(!L||!L.length)return 0;let x=0;for(const[n,mks]of L){let g=0;for(const mk of mks)if((secsOfMk.get(mk)||[]).some(k=>PF[k]===p))g++;if(g>n)x+=g-n}return x};
-    const pCost=p=>{const q=P.profs[p],c=comp(pO[p],q.max,q.maxH,pNA[p]);return W.ov*(c[0]+c[4]+c[5]+limEx(p))+W.pgap*c[1]+W.pdays*c[2]+W.pday*c[3]};
+    const kOf=p=>{let n=0;for(let k=0;k<K.length;k++)if(PF[k]===p)n++;return n};
+    const kEx=p=>{const m=P.profs[p].maxK;return m>0?Math.max(0,kOf(p)-m):0};
+    const patPen=p=>PT[p]?PT[p][PK[p]].pri-1:0;
+    const pCost=p=>{const q=P.profs[p],c=comp(pO[p],q.max,q.maxH,pNA[p]);return W.ov*(c[0]+c[4]+c[5]+limEx(p)+kEx(p))+W.pgap*c[1]+W.pdays*c[2]+W.pday*c[3]+(W.ppat||2)*patPen(p)};
     const gCost=g=>{const c=comp(gO[g],P.groups[g].max,0,null);return W.ov*c[0]+W.sgap*c[1]+W.sdays*c[2]+W.sday*c[3]};
     const rCost=r=>{const a=rO[r];let ov=0;for(let c=0;c<N;c++)if(a[c]>1)ov+=a[c]-1;return W.ov*ov};
     const priOf=k=>{const p=PF[k];if(p<0)return 6;for(const e of K[k].elig)if(e[0]===p)return e[1];return 6};
@@ -1069,7 +1079,7 @@ function CORE(){
     // 1) professors: most constrained sections first, best priority with free capacity, spread load
     const load0=new Float64Array(NP);
     const korder=K.map((k,i)=>i).sort((a,b)=>((K[b].fixP>=0)-(K[a].fixP>=0))||K[a].elig.length-K[b].elig.length);
-    const limBlock=(p,mk)=>{const L=P.profs[p].lim;if(!L)return false;for(const[n,mks]of L){if(!mks.includes(mk))continue;if((secsOfMk.get(mk)||[]).some(k=>PF[k]===p))continue;let g=0;for(const m of mks)if(m!==mk&&(secsOfMk.get(m)||[]).some(k=>PF[k]===p))g++;if(g>=n)return true}return false};
+    const limBlock=(p,mk)=>{const mK=P.profs[p].maxK;if(mK>0&&kOf(p)>=mK)return true;const L=P.profs[p].lim;if(!L)return false;for(const[n,mks]of L){if(!mks.includes(mk))continue;if((secsOfMk.get(mk)||[]).some(k=>PF[k]===p))continue;let g=0;for(const m of mks)if(m!==mk&&(secsOfMk.get(m)||[]).some(k=>PF[k]===p))g++;if(g>=n)return true}return false};
     for(const k of korder){let best=-1,bs=Infinity;const h=K[k].h;
       if(K[k].fixP>=0){PF[k]=K[k].fixP;cnt[K[k].mk*NP+PF[k]]++;load0[PF[k]]+=h;continue}
       for(const[p,pri]of K[k].elig){if(cnt[K[k].mk*NP+p]>=capOf(p,K[k].mk)||limBlock(p,K[k].mk))continue;const sc=pri*10+load0[p]/Math.max(1,P.profs[p].avail)*20+R();if(sc<bs){bs=sc;best=p}}
@@ -1089,7 +1099,7 @@ function CORE(){
     load(T.slice(),RM.slice(),PF.slice());
     log&&log('greedy',Math.floor(total/W.ov));
 
-    let best=total,bT=T.slice(),bR=RM.slice(),bP=PF.slice();
+    let best=total,bT=T.slice(),bR=RM.slice(),bP=PF.slice(),bK=PK.slice();
     const movable=order.filter(i=>S[i].dom.length>1||S[i].dom[0][2].length>1);
     const parSes=movable.filter(i=>S[i].bun>=0);
     const profSecs=K.map((k,i)=>i).filter(i=>K[i].fixP<0&&K[i].elig.length>1);
@@ -1101,10 +1111,15 @@ function CORE(){
         if(el>opt.maxMs)break;
         if(hardB===0&&now-lastImp>Math.max(opt.minMs,el*0.3))break;
         if(hardB>0&&now-lastImp>opt.stuckMs)break;
-        const f=(now-seg)/segLen;if(f>1){seg=now;load(bT,bR,bP)}temp=W.T0*Math.pow(0.25/W.T0,Math.min(1,f));
+        const f=(now-seg)/segLen;if(f>1){seg=now;(setPK(bK),load(bT,bR,bP))}temp=W.T0*Math.pow(0.25/W.T0,Math.min(1,f));
         if(now-lastPost>350){lastPost=now;log&&log('prog',{hard:hardB,el,f:hardB>0?0.75*(1-hardB/hard0):0.75+0.25*Math.min(1,(now-lastImp)/Math.max(opt.minMs,el*0.3))});
           if(hardB<lastHard){lastHard=hardB;log&&log('hard',hardB)}}}
-      it++;let ch=[],pch=null;const u=R();
+      it++;
+      if(patProfs.length&&R()<0.03){const p=patProfs[R()*patProfs.length|0],L=PT[p],k=R()*L.length|0;
+        if(k!==PK[p]){const k0=PK[p],old=pc[p];PK[p]=k;pNA[p]=L[k].m;const nc=pCost(p),dl=nc-old;
+          if(dl<=0||R()<Math.exp(-dl/temp)){pc[p]=nc;total+=dl;if(total<best-1e-6){if(best-total>0.5)lastImp=performance.now();best=total;bT=T.slice();bR=RM.slice();bP=PF.slice();bK=PK.slice()}}
+          else{PK[p]=k0;pNA[p]=L[k0].m}}continue}
+      let ch=[],pch=null;const u=R();
       if(u<0.08&&profSecs.length){const k=profSecs[R()*profSecs.length|0],el=K[k].elig,e=el[R()*el.length|0],p=e[0];
         if(p===PF[k]||cnt[K[k].mk*NP+p]>=capOf(p,K[k].mk)||limBlock(p,K[k].mk))continue;pch=[[k,p]]}
       else if(u<0.14&&swapPools.length){const pool=swapPools[R()*swapPools.length|0],a=pool[R()*pool.length|0],b=pool[R()*pool.length|0];
@@ -1128,12 +1143,12 @@ function CORE(){
           if(ti===undefined||tj===undefined)continue;
           ch=[[i,ti,pickRoom(i,s.dom[ti][2],RM[i])],[j,tj,pickRoom(j,S[j].dom[tj][2],RM[j])]]}}
       const m=apply(ch,pch);
-      if(m.delta<=0||R()<Math.exp(-m.delta/temp)){m.commit();if(total<best-1e-6){if(best-total>0.5)lastImp=performance.now();best=total;bT=T.slice();bR=RM.slice();bP=PF.slice()}}
+      if(m.delta<=0||R()<Math.exp(-m.delta/temp)){m.commit();if(total<best-1e-6){if(best-total>0.5)lastImp=performance.now();best=total;bT=T.slice();bR=RM.slice();bP=PF.slice();bK=PK.slice()}}
       else m.undo();
     }
-    load(bT,bR,bP);
+    (setPK(bK),load(bT,bR,bP));
     const c={ov:0,sgap:0,sdays:0,pgap:0,pdays:0,fb:0,par:0,adj:0,hx:0,na:0,nop:0,pri:0};
-    for(let p=0;p<NP;p++){const q=P.profs[p],x=comp(pO[p],q.max,q.maxH,pNA[p]);c.ov+=x[0]+limEx(p);c.pgap+=x[1];c.pdays+=x[2];c.hx+=x[4];c.na+=x[5]}
+    for(let p=0;p<NP;p++){const q=P.profs[p],x=comp(pO[p],q.max,q.maxH,pNA[p]);c.ov+=x[0]+limEx(p)+kEx(p);c.pgap+=x[1];c.pdays+=x[2];c.hx+=x[4];c.na+=x[5]}
     for(let g=0;g<NG;g++){const x=comp(gO[g],P.groups[g].max,0,null);c.ov+=x[0];c.sgap+=x[1];c.sdays+=x[2]}
     for(let r=0;r<rO.length;r++){const a=rO[r];for(let x=0;x<N;x++)if(a[x]>1)c.ov+=a[x]-1}
     for(let k=0;k<K.length;k++){const[dup,adj,,rule]=kParts(k);c.ov+=dup;if(rule==='gap1')c.ov+=adj;else c.adj+=adj;if(PF[k]<0)c.nop++;else c.pri+=priOf(k)-1}
@@ -1151,7 +1166,7 @@ function CORE(){
     const RN={pgap:'پرت زمانی استاد',pdays:'سقف روز استاد',sdays:'سقف روز دانشجو'};
     let res=null;const sums=[];const t0=performance.now();
     const mkW=rl=>{const soft=10;return{ov:1000,sgap:rl.includes('sgap')?soft:1000,sdays:rl.includes('sdays')?soft:1000,pgap:rl.includes('pgap')?soft:1000,pdays:rl.includes('pdays')?soft:1000,
-        pday:0.4,sday:0.2,fb:3,par:6,adj:4,room:1,pri:3,T0:60}};
+        pday:0.4,sday:0.2,fb:3,par:6,adj:4,room:1,pri:3,ppat:rl.includes('ppat')?2:8,T0:60}};
     const okOf=(c,rl)=>c.ov===0&&(rl.includes('sgap')||c.sgap===0)&&(rl.includes('sdays')||c.sdays===0)&&(rl.includes('pgap')||c.pgap===0)&&(rl.includes('pdays')||c.pdays===0);
     const hardOf=(c,rl)=>c.ov+(rl.includes('sgap')?0:c.sgap)+(rl.includes('sdays')?0:c.sdays)+(rl.includes('pgap')?0:c.pgap)+(rl.includes('pdays')?0:c.pdays);
     const L=(t,x)=>post({type:'log',t,x});
@@ -1191,6 +1206,6 @@ function CORE(){
 </script>
 
 
-<script src="app.js?v=43"></script>
+<script src="app.js?v=44"></script>
 </body>
 </html>
