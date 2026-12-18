@@ -1,6 +1,6 @@
 // کلاسورت service worker — app shell only. Never caches Supabase / API traffic.
-const VERSION = "classort-shell-v45"; // bump on every release
-const SHELL = ["./", "index.html", "app.js?v=45", "classort-auth.js?v=45", "config.js?v=45", "vendor/supabase.js", "vendor/xlsx.mini.min.js", "vendor/html-to-image.js", "fonts/Vazirmatn-var.woff2", "cpsat/worker.js?v=45", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
+const VERSION = "classort-shell-v46"; // bump on every release
+const SHELL = ["./", "index.html", "app.js?v=46", "classort-auth.js?v=46", "config.js?v=46", "vendor/supabase.js", "vendor/xlsx.mini.min.js", "vendor/html-to-image.js", "fonts/Vazirmatn-var.woff2", "cpsat/worker.js?v=46", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

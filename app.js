@@ -30,7 +30,7 @@ const unitTxt=co=>[num(co.uT)?fa(num(co.uT))+' نظری':'',num(co.uP)?fa(num(co
 
 
 // ================= state =================
-const RULES={sgap:'پرت دانشجو',pgap:'پرت زمانی استاد',pdays:'سقف روز استاد',sdays:'سقف روز دانشجو',ppat:'ترجیح الگوی دسترسی استاد'};
+const RULES={sgap:'پرت دانشجو',pgap:'پرت زمانی استاد',pdays:'سقف روز استاد',sdays:'سقف روز دانشجو',ppat:'ترجیح الگوی دسترسی استاد',pdiv:'کم‌تنوعی درس استاد'};
 // ---- alternative availability patterns (exactly one per teacher is used) ----
 const hasPats=p=>!!(p&&Array.isArray(p.pats)&&p.pats.length);
 // cells where the teacher is unavailable in every pattern (or the plain grid when no patterns)
@@ -54,7 +54,7 @@ function defTerm(){let y=1405,m=9;try{const p=new Intl.DateTimeFormat('en-u-ca-p
   return{fac:'دانشکده‌ی معماری',sem:'تابستان',year:yy(y-1),start:''}}
 const term=()=>Object.assign(defTerm(),S.settings.term||{});
 function termLine(withStart){const t=term();const p=[];if(t.fac)p.push(t.fac);p.push('نیمسال '+t.sem+(t.year?' '+fa(t.year):''));if(withStart&&t.start)p.push('شروع کلاس‌ها: '+fa(t.start));return p.join('، ')}
-function defState(){return{v:5,settings:{days:[0,1,2,3,4],slots:defSlots(),roomTypes:['نظری','آتلیه','کارگاه','سایت'],faculties:[],fallback:{'نظری':['آتلیه']},relax:['pdays','pgap','sgap','sdays','ppat'],hard:[],maxMin:10,defs:{pDays:0,pH:0,gSize:50},term:defTerm()},
+function defState(){return{v:5,settings:{days:[0,1,2,3,4],slots:defSlots(),roomTypes:['نظری','آتلیه','کارگاه','سایت'],faculties:[],fallback:{'نظری':['آتلیه']},relax:['pdiv','pdays','pgap','sgap','sdays','ppat'],hard:[],maxMin:10,defs:{pDays:0,pH:0,gSize:50},term:defTerm()},
   rooms:[],profs:[],cohorts:[],locks:[],versions:[],active:null}}
 function parseOldName(n){n=String(n).trim();let j=1,b=0,old=false;const mj=n.match(/\s*\(\s*جلسه\s*([0-9۰-۹]+)\s*\)\s*$/);if(mj){j=num(mj[1]);n=n.slice(0,mj.index).trim();old=true}
   const mb=n.match(/\s*[-–]\s*بخش\s*([0-9۰-۹]+)\s*$/);if(mb){b=num(mb[1]);n=n.slice(0,mb.index).trim();old=true}return{base:n.trim(),b,j,old}}
@@ -83,9 +83,9 @@ function migrate(o){if(o&&o.settings&&Array.isArray(o.settings.days))o.settings.
     for(const[k,n]of Object.entries(cnt)){const[pid,name]=k.split('|');const p=o.profs.find(x=>x.id===pid);if(p&&!p.teach.some(t=>t.name===name))p.teach.push({name,pri:1,max:n})}}
   if(v<5){o.migrateReport=mergeCourses(o);(o.cohorts||[]).forEach(c=>c.courses.forEach(co=>{delete co.cap;delete co.par}));o.versions=[];o.active=null;o.locks=[]}
   (o.cohorts||[]).forEach(c=>c.courses.forEach(co=>{co.name=cname(co.name);if(co.kind!=='عملی')co.kind='نظری'}));
-  const st=o.settings;if(!st.relax.includes('sgap'))st.relax.push('sgap');if(!st.relax.includes('ppat'))st.relax.push('ppat');
+  const st=o.settings;if(!st.relax.includes('sgap'))st.relax.push('sgap');if(!st.relax.includes('ppat'))st.relax.push('ppat');if(!st.relax.includes('pdiv'))st.relax.unshift('pdiv');
   // ladder engine (Nov 2026): default order — student day cap, student gaps, professor gaps, professor days
-  if(!st.ladder1){st.relax=['pdays','pgap','sgap','sdays','ppat'];st.hard=[];st.ladder1=1}if(!Array.isArray(st.hard))st.hard=['sgap'];
+  if(!st.ladder1){st.relax=['pdiv','pdays','pgap','sgap','sdays','ppat'];st.hard=[];st.ladder1=1}if(!Array.isArray(st.hard))st.hard=['sgap'];
   if(!st.maxMin)st.maxMin=10;if(!st.defs)st.defs={pDays:0,pH:0,gSize:50};
   o.v=5;return o}
 let S=defState();
@@ -140,19 +140,21 @@ const title=(x,V)=>`${x.co.name}${x.need>1?' - '+pName(x,V):''}${x.nJ>1?' - جل
 const gKey=x=>x.c.id+':'+x.g.id;
 const gLabel=x=>`${x.c.name} گروه ${x.g.name}`;
 // a time lock may name the class (kl) of a two-class practical course; without kl it applies to every class of that session
+let BP_SK=new Set();const skipK=k=>BP_SK.has(k);
 const anyS=l=>l.s===''||l.s==='*';
 // can a session of h slots start somewhere on day d without touching unavailable cells?
 const dayFree=(na,d,h)=>{const N=new Set(na);return slots().some((s,i)=>!s.brk&&cellsLoose(i,h).length>=Math.min(h,1)&&cellsLoose(i,h).every(c=>!N.has(d+'-'+c)))};
-const timeLockOf=x=>S.locks.find(l=>l.kind==='time'&&l.cid===x.c.id&&l.coid===x.co.id&&l.gid===x.g.id&&num(l.j)===x.j&&(l.kl==null||l.kl===''||num(l.kl)===x.kl));
+const timeLockOf=x=>S.locks.find((l,li)=>l.kind==='time'&&!skipK('tl:'+li)&&l.cid===x.c.id&&l.coid===x.co.id&&l.gid===x.g.id&&num(l.j)===x.j&&(l.kl==null||l.kl===''||num(l.kl)===x.kl));
 // teacher fixed by a time lock for a whole section (a lock without a half applies its teacher to the first half)
-const lockPidOf=x=>{const L=S.locks.find(l=>l.kind==='time'&&l.pid&&l.cid===x.c.id&&l.coid===x.co.id&&l.gid===x.g.id&&((l.kl==null||l.kl==='')?x.kl===0:num(l.kl)===x.kl));return L?L.pid:''};
+const lockPidOf=x=>{const L=S.locks.find((l,li)=>l.kind==='time'&&l.pid&&!skipK('tl:'+li)&&!skipK('tlp:'+li)&&!skipK('patl:'+l.pid)&&l.cid===x.c.id&&l.coid===x.co.id&&l.gid===x.g.id&&((l.kl==null||l.kl==='')?x.kl===0:num(l.kl)===x.kl));return L?L.pid:''};
 // teacher locks: «this teacher gives this course only at these day/time starts» → {pid:{keys:Set('d-s'), rows}}
-const profLocksOf=(cid,coid)=>{const o={};S.locks.filter(l=>l.kind==='prof'&&l.cid===cid&&l.coid===coid&&l.pid).forEach(l=>{(o[l.pid]??={keys:new Set(),rows:[]}).keys.add(num(l.d)+'-'+(anyS(l)?'*':num(l.s)));o[l.pid].rows.push(l)});return o};
+const profLocksOf=(cid,coid)=>{const o={};S.locks.filter(l=>l.kind==='prof'&&l.cid===cid&&l.coid===coid&&l.pid&&!skipK('pl:'+cid+':'+coid+':'+l.pid)).forEach(l=>{(o[l.pid]??={keys:new Set(),rows:[]}).keys.add(num(l.d)+'-'+(anyS(l)?'*':num(l.s)));o[l.pid].rows.push(l)});return o};
 const plHas=(o,d,s)=>o.keys.has(d+'-'+s)||o.keys.has(d+'-*');
 const lockTimeLbl=l=>DN[num(l.d)]+' '+(anyS(l)?'(هر ساعت)':slotLbl(num(l.s)));
 
 // ================= problem build + diagnosis =================
-function buildProblem(){
+function buildProblem(SK){BP_SK=SK||new Set();try{return buildProblem0()}finally{BP_SK=new Set()}}
+function buildProblem0(){
   const ds=days(),D=ds.length,Sn=slots().length,brk=brks(),N=D*Sn;
   const pIdx={},rIdx={};S.profs.forEach((p,i)=>pIdx[p.id]=i);S.rooms.forEach((r,i)=>rIdx[r.id]=i);
   const rNA=S.rooms.map(r=>new Set(r.na||[]));
@@ -163,7 +165,7 @@ function buildProblem(){
   S.profs.forEach((p,pi)=>(p.teach||[]).forEach(t=>{const mk=keyIdx[cname(t.name)];if(mk!=null)maxCap[mk*NP+pi]=num(t.max)||0}));
   const profsP=S.profs.map(p=>{const cellsOf=na0=>{const na=new Set(na0||[]);const m=[];let av=0;ds.forEach((d,di)=>{for(let s=0;s<Sn;s++){if(na.has(d+'-'+s))m.push(di*Sn+s);else if(!brk[s])av++}});return[m,av]};
     let[m,av]=cellsOf(naAll(p)),pats=null;if(hasPats(p)){const cs=p.pats.map(pt=>cellsOf(pt.na));pats=p.pats.map((pt,i)=>({na:cs[i][0],pri:Math.max(1,num(pt.pri)||1)}));av=Math.max(...cs.map(c=>c[1]))}const tn=new Set((p.teach||[]).map(t=>cname(t.name)));const lim=(p.lims||[]).map(l=>[num(l.max),[...new Set((l.names||[]).map(cname).filter(n=>tn.has(n)&&keyIdx[n]!=null).map(n=>keyIdx[n]))]]).filter(l=>l[1].length>l[0]);
-    return{max:num(p.maxDays),maxH:num(p.maxH),na:m,avail:av,lim,pats,maxK:num(p.maxK)}});
+    return{max:num(p.maxDays),maxH:num(p.maxH),na:m,avail:av,lim,pats,maxK:skipK('mk:'+p.id)?0:num(p.maxK)}});
   const cLoad=S.cohorts.map(()=>0),need=new Map(),seenC=new Set();
   for(const x of sessions()){
     const ckey=x.c.id+':'+x.co.id,lbl=`«${x.co.name}» ${x.c.name}`,mk=keyIdx[cname(x.co.name)];
@@ -189,14 +191,17 @@ function buildProblem(){
        fdom=fdom.filter(e=>(!cd.length||cd.includes(ds[e[0]]))&&(fr==null||e[1]>=fr)&&(to==null||Math.max(...e[3])<=to));
        if(cr>=0)fdom=fdom.map(e=>[e[0],e[1],e[2].includes(cr)?[cr]:[],e[3]]).filter(e=>e[2].length);
        if(before&&!fdom.length&&x.g===c0g(x)&&x.kl===0&&x.j===0)issues.push({lvl:'err',text:`«${co.name}» (${x.c.name}): با محدودیت‌های روز، ساعت یا کلاس ثابتِ این درس هیچ زمانی باقی نمی‌ماند.`})}}
+    {const cdays=(x.c.days||[]).filter(d=>ds.includes(d));if(cdays.length&&!skipK('cd:'+x.c.id)){const before=fdom.length;fdom=fdom.filter(e=>cdays.includes(ds[e[0]]));
+      if(before&&!fdom.length&&x.g===c0g(x)&&x.kl===0)issues.push({lvl:'err',block:1,sk:'cd:'+x.c.id,text:`«${x.co.name}» (${x.c.name}): در «روزهای مجاز» این ورودی (${cdays.map(d=>DN[d]).join('، ')}) هیچ زمانی برای این درس باقی نمی‌ماند.`})}}
     const L=timeLockOf(x);
-    {const lp=L&&lockPidOf(x),LP=lp&&profById(lp);if(LP){const cl=cellsLoose(num(L.s),x.h);if(anyS(L)?!dayFree(naAll(LP),num(L.d),x.h):cl.some(cc=>naAll(LP).includes(num(L.d)+'-'+cc)))issues.push({lvl:'err',block:1,text:`${lbl} گروه ${x.g.name}: ${LP.name} در زمان قفل‌شده (${lockTimeLbl(L)}) در دسترس نیست.`})}
+    {const cdays=(x.c.days||[]).filter(d=>ds.includes(d));if(L&&cdays.length&&!skipK('cd:'+x.c.id)&&!cdays.includes(num(L.d)))issues.push({lvl:'err',block:1,sk:'tl:'+S.locks.indexOf(L),text:`${lbl} گروه ${x.g.name}: قفل زمان روی ${DN[num(L.d)]} است ولی این روز جزو «روزهای مجاز» ورودی نیست.`})}
+    {const lp=L&&lockPidOf(x),LP=lp&&profById(lp);if(LP){const cl=cellsLoose(num(L.s),x.h);if(anyS(L)?!dayFree(naAll(LP),num(L.d),x.h):cl.some(cc=>naAll(LP).includes(num(L.d)+'-'+cc)))issues.push({lvl:'err',block:1,sk:'tlp:'+S.locks.indexOf(L),text:`${lbl} گروه ${x.g.name}: ${LP.name} در زمان قفل‌شده (${lockTimeLbl(L)}) در دسترس نیست.`})}
      else if(L&&!lp){const el=eligOf(x.co.name).map(e=>e.p);const cl=cellsLoose(num(L.s),x.h);
-       if(el.length&&el.every(P=>anyS(L)?!dayFree(naAll(P),num(L.d),x.h):cl.some(cc=>naAll(P).includes(num(L.d)+'-'+cc))))issues.push({lvl:'err',block:1,text:`${lbl} گروه ${x.g.name}: هیچ‌کدام از استادهای این درس در زمان قفل‌شده (${lockTimeLbl(L)}) در دسترس نیستند.`})}}
+       if(el.length&&el.every(P=>anyS(L)?!dayFree(naAll(P),num(L.d),x.h):cl.some(cc=>naAll(P).includes(num(L.d)+'-'+cc))))issues.push({lvl:'err',block:1,sk:'tl:'+S.locks.indexOf(L),text:`${lbl} گروه ${x.g.name}: هیچ‌کدام از استادهای این درس در زمان قفل‌شده (${lockTimeLbl(L)}) در دسترس نیستند.`})}}
     if(L){const di=ds.indexOf(num(L.d)),ri=L.room&&L.room in rIdx?rIdx[L.room]:-1;
-      if(di<0)issues.push({lvl:'err',block:1,text:`${lbl}: قفل زمان روی روزی است که فعال نیست.`});
+      if(di<0)issues.push({lvl:'err',block:1,sk:'tl:'+S.locks.indexOf(L),text:`${lbl}: قفل زمان روی روزی است که فعال نیست.`});
       else if(anyS(L)){let f=dom.filter(e=>e[0]===di);if(ri>=0)f=f.map(e=>[e[0],e[1],e[2].includes(ri)?[ri]:[],e[3]]).filter(e=>e[2].length);
-        if(!f.length)issues.push({lvl:'err',block:1,text:`${lbl} گروه ${x.g.name}: در ${DN[num(L.d)]} هیچ ساعتی برای این جلسه ممکن نیست (قفل روز).`});else fdom=f}
+        if(!f.length)issues.push({lvl:'err',block:1,sk:'tl:'+S.locks.indexOf(L),text:`${lbl} گروه ${x.g.name}: در ${DN[num(L.d)]} هیچ ساعتی برای این جلسه ممکن نیست (قفل روز).`});else fdom=f}
       else{let f=dom.filter(e=>e[0]===di&&e[1]===num(L.s));if(ri>=0)f=f.map(e=>[e[0],e[1],e[2].includes(ri)?[ri]:[],e[3]]).filter(e=>e[2].length);
         if(!f.length){const cells=cellsLoose(num(L.s),x.h);issues.push({lvl:'warn',text:`${lbl} گروه ${x.g.name}: قفل زمان با دسترسی کلاس‌ها سازگار نیست؛ به‌اجبار اعمال می‌شود.`});if(cells.length)f=[[di,num(L.s),ri>=0?[ri]:cand,cells]]}
         fdom=f}}
@@ -215,21 +220,21 @@ function buildProblem(){
   for(const[name,n]of need){const el=eligOf(name);
     if(!el.length)issues.push({lvl:'err',text:`«${name}»: هیچ استادی برای این درس تعریف نشده (${fa(n)} بخش لازم است).`});
     else{const capT=el.reduce((a,e)=>a+(num(e.t.max)>0?num(e.t.max):1e9),0);if(capT<n)issues.push({lvl:'err',text:`«${name}»: ${fa(n)} بخش لازم است ولی مجموع «حداکثر بخش» استادها ${fa(capT)} است.`})}}
-  const plMust=[];{const seen=new Set();S.locks.filter(l=>l.kind==='prof'&&l.pid).forEach(l=>{const k=l.cid+':'+l.coid+':'+l.pid;if(seen.has(k))return;seen.add(k);
+  const plMust=[];{const seen=new Set();S.locks.filter(l=>l.kind==='prof'&&l.pid).forEach(l=>{const k=l.cid+':'+l.coid+':'+l.pid;if(seen.has(k)||skipK('pl:'+k))return;seen.add(k);
     const c=S.cohorts.find(z=>z.id===l.cid),co=c&&c.courses.find(z=>z.id===l.coid),p=profById(l.pid);if(!c||!co||!p)return;
-    if(!eligOf(co.name).some(e=>e.p.id===p.id)){issues.push({lvl:'err',block:1,text:`قفل استاد: ${p.name} در فهرست استادهای «${co.name}» نیست؛ اول او را به این درس اضافه کنید.`});return}
+    if(!eligOf(co.name).some(e=>e.p.id===p.id)){issues.push({lvl:'err',block:1,sk:'pl:'+k,text:`قفل استاد: ${p.name} در فهرست استادهای «${co.name}» نیست؛ اول او را به این درس اضافه کنید.`});return}
     const rows=S.locks.filter(z=>z.kind==='prof'&&z.cid===l.cid&&z.coid===l.coid&&z.pid===l.pid);
-    if(rows.some(z=>!ds.includes(num(z.d))))issues.push({lvl:'err',block:1,text:`قفل استاد ${p.name} — «${co.name}»: روزی انتخاب شده که فعال نیست.`});
+    if(rows.some(z=>!ds.includes(num(z.d))))issues.push({lvl:'err',block:1,sk:'pl:'+k,text:`قفل استاد ${p.name} — «${co.name}»: روزی انتخاب شده که فعال نیست.`});
     {const h=Math.max(1,num(co.h)||1),bad=rows.filter(z=>anyS(z)?!dayFree(naAll(p),num(z.d),h):cellsLoose(num(z.s),h).some(cc=>naAll(p).includes(num(z.d)+'-'+cc)));
-     if(bad.length===rows.length)issues.push({lvl:'err',block:1,text:`قفل استاد ${p.name} — «${co.name}»: استاد در هیچ‌کدام از زمان‌های قفل در دسترس نیست.`});
+     if(bad.length===rows.length)issues.push({lvl:'err',block:1,sk:'pl:'+k,text:`قفل استاد ${p.name} — «${co.name}»: استاد در هیچ‌کدام از زمان‌های قفل در دسترس نیست.`});
      else if(bad.length)issues.push({lvl:'warn',text:`قفل استاد ${p.name} — «${co.name}»: بعضی زمان‌های قفل در «زمان‌های ناموجود» استاد است و استفاده نمی‌شوند.`})}
     const si=[...new Set(sessions().filter(x=>x.c.id===l.cid&&x.co.id===l.coid).map(x=>secIdx[x.sec]))].filter(v=>v!=null);
     if(si.length)plMust.push([pIdx[p.id],si])})}
   // impossible combinations caught before solving
-  S.profs.forEach(p=>{const pi=pIdx[p.id],k=num(p.maxK);if(pi==null)return;
-    if(k>0){const only=secs.filter(z=>z.elig.length===1&&z.elig[0][0]===pi).length;if(only>k)issues.push({lvl:'err',block:1,text:`${p.name}: ${fa(only)} گروه فقط با این استاد ممکن است، ولی «سقف کل کد» او ${fa(k)} است.`})}
+  S.profs.forEach(p=>{const pi=pIdx[p.id],k=skipK('mk:'+p.id)?0:num(p.maxK);if(pi==null)return;
+    if(k>0){const only=secs.filter(z=>z.elig.length===1&&z.elig[0][0]===pi).length;if(only>k)issues.push({lvl:'err',block:1,sk:'mk:'+p.id,text:`${p.name}: ${fa(only)} گروه فقط با این استاد ممکن است، ولی «سقف کل کد» او ${fa(k)} است.`})}
     if(hasPats(p)){const need=[];sessions().forEach(x=>{const L=timeLockOf(x);if(!L||anyS(L)||lockPidOf(x)!==p.id)return;cellsLoose(num(L.s),x.h).forEach(c=>need.push(num(L.d)+'-'+c))});
-      if(need.length&&!p.pats.some(pt=>{const na=new Set(pt.na||[]);return need.every(k2=>!na.has(k2))}))issues.push({lvl:'err',block:1,text:`${p.name}: قفل‌های زمانِ این استاد در هیچ‌کدام از الگوهای دسترسی‌اش با هم جا نمی‌شوند.`})}});
+      if(need.length&&!p.pats.some(pt=>{const na=new Set(pt.na||[]);return need.every(k2=>!na.has(k2))}))issues.push({lvl:'err',block:1,sk:'patl:'+p.id,text:`${p.name}: قفل‌های زمانِ این استاد در هیچ‌کدام از الگوهای دسترسی‌اش با هم جا نمی‌شوند.`})}});
   const usable=brk.filter(b=>!b).length;
   S.cohorts.forEach((c,ci)=>{const mx=num(c.maxDays),cap=(mx>0?Math.min(mx,D):D)*usable;if(cLoad[ci]>cap)issues.push({lvl:'err',text:`${c.name}: هر گروه ${fa(cLoad[ci])}H درس دارد ولی در ${fa(mx||D)} روز فقط ${fa(cap)}H جا هست.`})});
   return{P:{D,Sn,brk,days:ds,sess,secs,bundles,nCK:Object.keys(ckIdx).length,nKeys:Math.max(1,nameList.length),maxCap:[...maxCap],
@@ -269,6 +274,9 @@ function analyze(V){
   {const seen=new Set();S.locks.filter(l=>l.kind==='prof'&&l.pid).forEach(l=>{const k=l.cid+':'+l.coid+':'+l.pid;if(seen.has(k))return;seen.add(k);
     const xs=Object.values(SM).filter(x=>x.c.id===l.cid&&x.co.id===l.coid);if(!xs.length)return;
     if(!xs.some(x=>pidOf(x,V)===l.pid)){const p=profById(l.pid);push('hard',`قفل استاد: ${p?.name||'—'} هیچ گروهی از «${xs[0].co.name}» (${xs[0].c.name}) را نگرفته است.`,xs.filter(x=>A[x.sid]).map(x=>x.sid),{k:'lockpm'})}})}
+  // cohort allowed days
+  {const bad={};Object.values(SM).forEach(x=>{const a=A[x.sid];const cd=(x.c.days||[]).filter(d=>ds.includes(d));if(a&&a.d!=null&&cd.length&&!cd.includes(a.d))(bad[x.c.id]??=[]).push(x)});
+   Object.values(bad).forEach(L=>push('hard',`${L[0].c.name}: ${fa(L.length)} جلسه بیرون از «روزهای مجاز» ورودی (${(L[0].c.days||[]).map(d=>DN[d]).join('، ')}) است.`,L.map(x=>x.sid),{k:'cdays'}))}
   // total sections ("codes") per teacher
   {const cnt={};for(const[,[x,pid]]of Object.entries(secP))if(pid)(cnt[pid]??=[]).push(x);
    for(const[pid,L]of Object.entries(cnt)){const P=profById(pid),k=num(P?.maxK);if(k>0&&L.length>k)push('hard',`${P.name}: ${fa(L.length)} کد گرفته؛ سقف کل کد ${fa(k)} است.`,L.flatMap(x=>(secS[x.sec]||[]).map(z=>z[1])),{k:'maxk',pid})}}
@@ -297,7 +305,7 @@ function analyze(V){
     for(const[ck,arr]of Object.entries(cells)){if(arr.length<2)continue;if(kd==='g'&&new Set(arr.map(z=>SM[z].ck)).size<2)continue;
       const key=[...arr].sort().join('|');if(seen.has(key))continue;seen.add(key);
       const[d,s]=ck.split('-').map(Number);push('hard',`تداخل ${ovKind[kd]} ${ovName[kd](k)} — ${DN[d]} ${slotLbl(s)}: ${arr.map(z=>'«'+title(SM[z],V)+'»').join(' و ')}`,arr,{k:'ov'+kd,key:k,arr,d})}}}
-  const m={sgap:0,pgap:0,sdx:0,pdx:0,sdays:0,ng:0,pdays:0,fb:fbN,par:parN,adj:adjN,pri:priSum,ppat:S.profs.filter(hasPats).reduce((a,p)=>a+((num(p.pats[PC[p.id]??0].pri)||1)-1),0)};
+  const m={sgap:0,pgap:0,sdx:0,pdx:0,sdays:0,ng:0,pdays:0,fb:fbN,par:parN,adj:adjN,pri:priSum,ppat:S.profs.filter(hasPats).reduce((a,p)=>a+((num(p.pats[PC[p.id]??0].pri)||1)-1),0),pdiv:(()=>{const b={};for(const[,[x,pid]]of Object.entries(secP))if(pid)(b[pid]??=new Set()).add(cname(x.co.name));return Object.values(b).reduce((a,z)=>a+z.size-1,0)})()};
   const spanF=(cells,lvlG,lvlD,max,name,kind,maxH)=>{const byD={};for(const ck of Object.keys(cells)){const[d,s]=ck.split('-').map(Number);(byD[d]??=[]).push(s)}
     let gaps=0;const gs=[];for(const[d,arr]of Object.entries(byD)){const lo=Math.min(...arr),hi=Math.max(...arr);let g=0;for(let s=lo+1;s<hi;s++)if(!brk[s]&&!cells[d+'-'+s])g++;
       if(g){gaps+=g;gs.push([d,g,[...new Set(arr.flatMap(s=>cells[d+'-'+s]))]])}
@@ -359,15 +367,19 @@ function diagnose(c,issues){const out=[];
   issues.filter(i=>i.lvl==='err'&&/جا هست/.test(i.text)).forEach(i=>out.push(i.text));
   if(!out.length)out.push(`${fa(c.ov)} تداخل باقی ماند؛ زمان‌های در دسترس استادها و کلاس‌ها اجازه‌ی چیدن بی‌نقص نمی‌دهند. موارد در صفحه‌ی خروجی فهرست شده‌اند.`);
   return out}
-function generate(force){
-  const{P,issues}=buildProblem();
+let runSkipped=[],genSkip=false;
+function generate(force,skip){genSkip=!!skip;
+  let{P,issues}=buildProblem();runSkipped=[];
+  // «بدون این‌ها بساز»: leave out only the impossible rules, keep everything else, report them with the version
+  if(skip){const SK=new Set();for(let round=0;round<4;round++){const bl=issues.filter(i=>i.lvl==='err'&&i.block&&i.sk&&!SK.has(i.sk));if(!bl.length)break;
+      bl.forEach(i=>{if(SK.has(i.sk))return;SK.add(i.sk);if(!runSkipped.includes(i.text))runSkipped.push(i.text)});({P,issues}=buildProblem(SK))}}
   if(!P.sess.length){toast('ابتدا ورودی، گروه و درس تعریف کنید.');return}
   const errs=issues.filter(i=>i.lvl==='err');
-  const blk=errs.filter(i=>i.block);
-  if(blk.length){modal(`<div class="mh"><h3 style="font-size:18px">${fa(blk.length)} قفل ناممکن — برنامه ساخته نمی‌شود</h3><button class="x" data-act="close">×</button></div>
-    <p class="hint" style="color:var(--ink2);margin:0 0 10px">این قفل‌ها با هم یا با زمان‌های در دسترس جور درنمی‌آیند و هیچ برنامه‌ای نمی‌تواند رعایتشان کند. اول این‌ها را در «ورودی‌ها و دروس ← قفل‌ها» یا زمان در دسترس استاد اصلاح کنید، بعد دوباره «تولید برنامه» را بزنید.</p>
+  const blk=errs.filter((i,k,arr)=>i.block&&arr.findIndex(z=>z.block&&z.text===i.text)===k);
+  if(blk.length){modal(`<div class="mh"><h3 style="font-size:18px">${fa(blk.length)} قانون ناممکن</h3><button class="x" data-act="close">×</button></div>
+    <p class="hint" style="color:var(--ink2);margin:0 0 10px">این قانون‌ها (قفل‌ها، روزهای مجاز، سقف کد یا الگوها) با هم یا با زمان‌های در دسترس جور درنمی‌آیند و هیچ برنامه‌ای نمی‌تواند رعایتشان کند. یا اصلاحشان کنید، یا «بدون این‌ها بساز» را بزنید: برنامه فقط همین قانون‌ها را در این اجرا کنار می‌گذارد، بقیه را رعایت می‌کند و در صفحه‌ی خروجی می‌نویسد چه چیزهایی انجام نشد. (چیزی از داده‌هایتان پاک نمی‌شود.)</p>
     <ul class="dx">${blk.slice(0,10).map(i=>`<li><span class="lv err">ناممکن</span><span>${esc(i.text)}</span></li>`).join('')}</ul>${blk.length>10?`<p class="hint">و ${fa(blk.length-10)} مورد دیگر…</p>`:''}
-    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn pri" data-act="close">اصلاح قفل‌ها</button></div>`,'620px');return}
+    <div class="row" style="justify-content:flex-end;margin-top:16px;gap:8px"><button class="btn" data-act="genskip">بدون این‌ها بساز</button><button class="btn pri" data-act="close">اصلاح می‌کنم</button></div>`,'640px');return}
   if(errs.length&&!force){modal(`<div class="mh"><h3 style="font-size:18px">${fa(errs.length)} مشکل قطعی در داده‌ها</h3><button class="x" data-act="close">×</button></div>
     <p class="hint" style="color:var(--ink2);margin:0 0 10px">با این مشکل‌ها برنامه کامل نمی‌شود و نتیجه «پیش‌نویس ناقص» خواهد بود.</p>
     <ul class="dx">${errs.slice(0,8).map(i=>`<li><span class="lv err">قطعی</span><span>${esc(i.text)}</span></li>`).join('')}</ul>${errs.length>8?`<p class="hint">و ${fa(errs.length-8)} مورد دیگر…</p>`:''}
@@ -392,7 +404,7 @@ function generate(force){
       const causes=d.res.ok?[]:diagnose(d.res.counts,issues);
       logLine(d.res.ok?`تمام شد در ${secTxt(el)}`:`تمام شد در ${secTxt(el)} — پیش‌نویس ناقص`,'done');
       running.finish=()=>{clearInterval(tick);
-      const V={id:uid(),n,name:'نسخه‌ی '+fa(n),ts:Date.now(),assign:d.res.assign,profMap:d.res.profMap,relaxed:d.res.relaxed,sums:d.sums,ok:d.res.ok,causes,seed,log:running.log.map(l=>({...l,state:'done'})),el};
+      const V={id:uid(),n,name:'نسخه‌ی '+fa(n),ts:Date.now(),skipped:runSkipped.slice(),assign:d.res.assign,profMap:d.res.profMap,relaxed:d.res.relaxed,sums:d.sums,ok:d.res.ok,causes,seed,log:running.log.map(l=>({...l,state:'done'})),el};
       running=null;S.versions.push(V);S.active=V.id;lastMove=null;save();
       toast(d.res.ok?(d.res.relaxed.length?`جواب با انعطاف در «${d.res.relaxed.map(k=>RULES[k]).join('، ')}» پیدا شد.`:'برنامه‌ی کامل و بدون تداخل پیدا شد.'):'پیش‌نویس ناقص ذخیره شد؛ علت‌ها را ببینید.');
       render()};drawRun()}};
@@ -479,7 +491,7 @@ function pSettings(){const st=S.settings;const imp=st.relax.slice().reverse();
    <div class="card"><h3>سلسله‌مراتب قوانین</h3><p class="hint">بالاترین، مهم‌ترین است. قانون «قطعی» هیچ‌وقت شکسته نمی‌شود؛ بقیه اگر لازم شد، از پایین به بالا کوتاه می‌آیند.</p>
      <ol class="rules">
        <li class="lockd"><b>بدون تداخل</b><span>استاد، گروه، کلاس</span><span class="rtag">همیشه قطعی</span></li>
-       ${imp.map((k,i)=>{const h=(st.hard||[]).includes(k);return`<li class="${h?'hard':''}"><b>${RULES[k]}</b>${k==='ppat'?'<span class="rtag">ترجیح</span>':`<button class="rtog ${h?'on':''}" data-act="hardtog" data-k="${k}">${h?'قطعی':'قابل انعطاف'}</button>`}<span class="mv"><button class="x" data-act="rule" data-i="${i}" data-dir="-1" ${i?'':'disabled'}>↑</button><button class="x" data-act="rule" data-i="${i}" data-dir="1" ${i<imp.length-1?'':'disabled'}>↓</button></span></li>`}).join('')}
+       ${imp.map((k,i)=>{const h=(st.hard||[]).includes(k);return`<li class="${h?'hard':''}"><b>${RULES[k]}</b>${k==='ppat'||k==='pdiv'?'<span class="rtag">ترجیح</span>':`<button class="rtog ${h?'on':''}" data-act="hardtog" data-k="${k}">${h?'قطعی':'قابل انعطاف'}</button>`}<span class="mv"><button class="x" data-act="rule" data-i="${i}" data-dir="-1" ${i?'':'disabled'}>↑</button><button class="x" data-act="rule" data-i="${i}" data-dir="1" ${i<imp.length-1?'':'disabled'}>↓</button></span></li>`}).join('')}
      </ol></div>
 
   </div>
@@ -604,6 +616,7 @@ function lockSection(c){const tl=S.locks.filter(l=>l.kind==='time'&&l.cid===c.id
 function pCohorts(){return ph('۰۴ — برنامه‌ی آموزشی','ورودی‌ها و دروس','درس نظری: یک استاد برای هر گروه. درس عملی: دو استاد برای هر گروه، هر کدام با نصف گروه، و دانشجو یکی را انتخاب می‌کند (اگر «گروه نصف شود» خاموش باشد، یک استاد برای کل گروه). برنامه از بین استادهای هر درس، بهترین‌ها را با توجه به اولویت و زمانشان انتخاب می‌کند.',`${S.cohorts.length>1?`<button class="btn ${cohSort?'pri':''}" data-act="cohsort">${cohSort?'باز کردن همه':'جمع کردن و مرتب‌سازی'}</button>`:''}<button class="btn pri" data-act="addcoh">+ ورودی جدید</button>`)+
   (cohSort?cohSortHTML():lvlBar()+(S.cohorts.length?S.cohorts.filter(c=>cohLvl==='all'||(c.lvl||'')===cohLvl).map(c=>`<div class="coh">
    <div class="coh-h"><label class="field name">ورودی / ترم<input value="${esc(c.name)}" data-ent="cohort" data-id="${c.id}" data-f="name"></label>
+     <div class="field">روزهای مجاز<span class="cdays">${days().map(d=>`<span class="chip ${(c.days||[]).includes(d)?'on':''}" data-act="cohday" data-id="${c.id}" data-d="${d}">${DN[d]}</span>`).join('')}</span><small class="hint" style="margin:0">${(c.days||[]).filter(d=>days().includes(d)).length?'فقط همین روزها':'هیچ‌کدام = همه‌ی روزها'}</small></div>
      <label class="field">مقطع<select data-ent="cohort" data-id="${c.id}" data-f="lvl" style="min-width:150px"><option value="" ${c.lvl?'':'selected'}>—</option>${LVLS.map(v=>`<option ${c.lvl===v?'selected':''}>${v}</option>`).join('')}</select></label>
      ${facList().length?`<label class="field">دانشکده<select data-ent="cohort" data-id="${c.id}" data-f="fac" style="min-width:160px">${facOpts(c.fac)}</select></label>`:''}
      <label class="field">حداکثر روز در هفته<input type="number" min="0" value="${c.maxDays}" data-ent="cohort" data-id="${c.id}" data-f="maxDays" data-num style="width:120px"></label>
@@ -730,6 +743,8 @@ function entities(mode){if(mode==='list')return S.cohorts.map(c=>({id:c.id,name:
   if(mode==='prof')return S.profs.map(p=>({id:p.id,name:p.name}));
   if(mode==='room')return S.rooms.map(r=>({id:r.id,name:`${rName(r)} (${r.type})`}));
   return[{id:'all',name:'کل دانشکده'}]}
+// rules this version left out because they were impossible
+function skippedHTML(v){const L=v&&v.skipped||[];if(!L.length)return'';return`<details class="skipbar" open><summary><b>${fa(L.length)} قانون انجام نشد چون ناممکن بود</b><span>این نسخه بدون این‌ها ساخته شد؛ بقیه‌ی قانون‌ها رعایت شده است. برای رعایتشان، اول اصلاحشان کنید و دوباره بسازید.</span></summary><ul>${L.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></details>`}
 function pOutput(){const v=activeV();
   if(!v)return ph('۰۶ — نتیجه','خروجی','')+`<div class="empty"><b>هنوز برنامه‌ای تولید نشده</b>از صفحه‌ی «تولید برنامه» شروع کنید.</div>`;
   const ents=entities(OV.mode);if(!ents.find(e=>e.id===OV.ent))OV.ent=ents[0]?.id||null;
@@ -737,7 +752,7 @@ function pOutput(){const v=activeV();
   return ph('۰۶ — نتیجه','خروجی',`بلوک‌ها را بکشید و رها کنید تا جابه‌جا شوند؛ تداخل‌ها زنده بررسی می‌شوند. روی هر بلوک کلیک کنید برای تغییر استاد، کلاس یا قفل.`)+
   `${an.hard?`<div class="draftbar"><b>${v.final?'نهایی، ولی نیاز به بازبینی':'پیش‌نویس ناقص'}</b><span>${fa(an.hard)} نقص قطعی ${v.final?'بعد از ویرایش پیدا شد':'باقی مانده'} — پیگیری‌ها در نوار زیر</span></div>`
      :v.final?`<div class="draftbar final"><b>نهایی</b><span>«${esc(v.name)}» نسخه‌ی نهایی است.</span><button class="btn sm" data-act="printby" data-by="group">چاپ</button><button class="btn sm" data-act="xls">اکسل</button></div>`
-     :v.ok===false?`<div class="draftbar fixed"><b>نقص قطعی برطرف شد</b><span>این نسخه با نقص قطعی ساخته شده بود و با جابه‌جایی‌های شما درست شد.</span><button class="btn sm pri" data-act="vfinal">نهایی کن</button></div>`:''}${fxbarHTML(v,an)}<div class="kpis">${kpi(fa(an.placed)+'<small>/'+fa(an.total)+'</small>','جلسه‌ی جای‌گذاری‌شده',an.placed===an.total?'ok':'warn')}${kpi(fa(an.hard),'نقص قطعی',an.hard?'err':'ok')}${kpi(fa(an.m.sgap),'پرت دانشجو (بازه)',an.m.sgap?'warn':'ok')}${kpi(fa(an.m.pgap),'پرت استاد (بازه)',an.m.pgap?'warn':'ok')}${kpi(an.m.ng?fa((an.m.sdays/an.m.ng).toFixed(1)):'—','میانگین روز حضور دانشجو','')}</div>
+     :v.ok===false?`<div class="draftbar fixed"><b>نقص قطعی برطرف شد</b><span>این نسخه با نقص قطعی ساخته شده بود و با جابه‌جایی‌های شما درست شد.</span><button class="btn sm pri" data-act="vfinal">نهایی کن</button></div>`:''}${skippedHTML(v)}${fxbarHTML(v,an)}<div class="kpis">${kpi(fa(an.placed)+'<small>/'+fa(an.total)+'</small>','جلسه‌ی جای‌گذاری‌شده',an.placed===an.total?'ok':'warn')}${kpi(fa(an.hard),'نقص قطعی',an.hard?'err':'ok')}${kpi(fa(an.m.sgap),'پرت دانشجو (بازه)',an.m.sgap?'warn':'ok')}${kpi(fa(an.m.pgap),'پرت استاد (بازه)',an.m.pgap?'warn':'ok')}${kpi(an.m.ng?fa((an.m.sdays/an.m.ng).toFixed(1)):'—','میانگین روز حضور دانشجو','')}</div>
   <div class="vbar">
    ${OV.mode!=='all'&&OV.mode!=='stats'?`<select id="entsel">${ents.map(e=>`<option value="${e.id}" ${e.id===OV.ent?'selected':''}>${esc(e.name)}</option>`).join('')}</select>`:''}
    <select id="versel" title="نسخه">${S.versions.map(x=>`<option value="${x.id}" ${x.id===S.active?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
@@ -795,7 +810,7 @@ function statsHTML(v,an){const SM=sesMap(),A=v.assign,brk=brks(),ds=days(),sl=sl
     <div class="card"><div class="hrow2"><h3>کلاس × زمان</h3><div class="pills">${ds.map(x=>`<button class="${x===d?'on':''}" data-act="hday" data-d="${x}">${DN[x]}</button>`).join('')}</div></div>${heat}</div></div>
    <div class="card" style="margin-top:18px"><h3>بار استادها <span class="k">${fa(L.length)}</span></h3><p class="hint">ساعت تدریس در هفته و تعداد روزهای حضور.</p>${load}</div>`}
 function span(a,x){const c=cellsLoose(a.s,x.h);return c.length?c[c.length-1]-a.s+1:1}
-function blockHTML(x,a,line,an,V){const lk=timeLockOf(x);const tone=TONES[x.ci%TONES.length];const R=a&&a.r&&roomById(a.r);const fb=R&&R.type!==x.type;
+function blockHTML(x,a,line,an,V){let lk=timeLockOf(x);if(lk&&a&&num(lk.d)!==a.d)lk=null;const tone=TONES[x.ci%TONES.length];const R=a&&a.r&&roomById(a.r);const fb=R&&R.type!==x.type;
   const brkIn=a&&span(a,x)>x.h;const ttl=OV.mode==='group'||OV.mode==='all'?x.co.name:title(x,V);
   return`<div class="blk ${x.co.kind==='عملی'?'kp':'kt'} ${an.bad.has(x.sid)?'bad':an.soft.has(x.sid)?'soft':''} ${lk?'lk':''} ${OV.hl&&OV.hl.includes(x.sid)?'hl':''}" draggable="true" data-sid="${x.sid}" style="${a?`grid-column:${a.s+1}/span ${span(a,x)};grid-row:${a.row+1};`:''}--tone:${tone}" title="${esc(title(x,V))} — ${esc(line)}${a&&a.d!=null?' — '+tspan(a.s,x.h):''}"><span class="h"><i class="ktag ${x.co.kind==='عملی'?'p':'t'}">${x.co.kind==='عملی'?'عملی':'نظری'}</i>${fa(x.h)}H${brkIn?' ⋯':''}</span><b>${esc(ttl)}</b><span>${esc(line)}${fb?' *':''}</span></div>`}
 function lineFor(mode,x,a,V){const P=pName(x,V),R=a&&a.r?rName(roomById(a.r)):'بدون کلاس';
@@ -1023,8 +1038,8 @@ function dayPlan(V,item,RES=[]){const A=V.assign||{},all=sessions(),sl=slots(),b
 
 // ================= hybrid engine: fast search → exact CP-SAT (proof, diagnosis, decision, optimum) =================
 // stages: fast search, then one step per rule in the operator's order of importance (settings), then the details
-const EX_NAMES={ppat:'ترجیح الگوی دسترسی استاد',place:'جای دادن همه‌ی جلسه‌ها',sdays:'سقف روز دانشجو',sgap:'پرت دانشجو',pgap:'پرت زمانی استاد',pdays:'سقف روز استاد',minor:'جزئیات'};
-const EX_DESC={ppat:'استادهایی که چند الگوی دسترسی دارند، تا جای ممکن الگوی با اولویت بهتر را بگیرند',place:'اگر نقطه‌ی شروع تداخل دارد، اول هر جلسه یک جای بی‌تداخل پیدا می‌کند',sdays:'هر گروه تا جای ممکن در سقف روزش؛ اگر نشد، فقط همان گروه',sgap:'کم کردن فاصله‌ی خالی بین کلاس‌های دانشجو',pgap:'کم کردن فاصله‌ی خالی استادها',pdays:'روزهای حضور استاد در سقفش',minor:'اولویت استاد، موازی بودن، کلاس جایگزین'};
+const EX_NAMES={pdiv:'کم‌تنوعی درس استاد',ppat:'ترجیح الگوی دسترسی استاد',place:'جای دادن همه‌ی جلسه‌ها',sdays:'سقف روز دانشجو',sgap:'پرت دانشجو',pgap:'پرت زمانی استاد',pdays:'سقف روز استاد',minor:'جزئیات'};
+const EX_DESC={pdiv:'هر استاد تا جای ممکن گروه‌هایش را از درس‌های کمتری بگیرد (مثلاً ۳ کد از یک درس به‌جای ۳ درس متفاوت)',ppat:'استادهایی که چند الگوی دسترسی دارند، تا جای ممکن الگوی با اولویت بهتر را بگیرند',place:'اگر نقطه‌ی شروع تداخل دارد، اول هر جلسه یک جای بی‌تداخل پیدا می‌کند',sdays:'هر گروه تا جای ممکن در سقف روزش؛ اگر نشد، فقط همان گروه',sgap:'کم کردن فاصله‌ی خالی بین کلاس‌های دانشجو',pgap:'کم کردن فاصله‌ی خالی استادها',pdays:'روزهای حضور استاد در سقفش',minor:'اولویت استاد، موازی بودن، کلاس جایگزین'};
 let EX_STAGES=[];
 function exPlan(){EX_STAGES=[{k:'fast',t:'جست‌وجوی سریع',d:'یک چینش کامل، به‌عنوان نقطه‌ی شروع'},{k:'place',t:'پله‌ی صفر: '+EX_NAMES.place,d:EX_DESC.place},...exImp().map((k,i)=>({k,t:`پله‌ی ${fa(i+1)}: ${EX_NAMES[k]}`,d:EX_DESC[k]})),{k:'minor',t:'جزئیات',d:EX_DESC.minor}]}
 let exW=null;
@@ -1035,8 +1050,8 @@ function exAvailable(){if(window.CLASSORT_ENGINE)return !EX_WEBKIT;return !EX_WE
 function exAssets(){if(window.CLASSORT_ENGINE)return window.CLASSORT_ENGINE.assets;try{return JSON.parse(document.getElementById('cpsat-assets').textContent)}catch(e){return null}}
 function exStage(k){return running&&running.exact?running.st[k]:null}
 function exSet(k,o){if(!running||!running.exact)return;const s=running.st[k];Object.assign(s,o);if(o.state==='run'){running.cur=k;s.t0=performance.now();s.skipReq=false}drawExact()}
-const exImp=()=>{const K=['ppat','sdays','sgap','pgap','pdays'];const r=[...(S.settings.relax||[])].reverse().filter(k=>K.includes(k));K.forEach(k=>{if(!r.includes(k))r.push(k)});return r};
-function countsOf(V){const a=analyze(V);return{hard:a.hard,sgap:a.m.sgap,pgap:a.m.pgap,sdays:a.m.sdx,pdays:a.m.pdx,ppat:a.m.ppat,a}}
+const exImp=()=>{const K=['ppat','sdays','sgap','pgap','pdays','pdiv'];const r=[...(S.settings.relax||[])].reverse().filter(k=>K.includes(k));K.forEach(k=>{if(!r.includes(k))r.push(k)});return r};
+function countsOf(V){const a=analyze(V);return{hard:a.hard,sgap:a.m.sgap,pgap:a.m.pgap,sdays:a.m.sdx,pdays:a.m.pdx,ppat:a.m.ppat,pdiv:a.m.pdiv,a}}
 // lexicographic comparison in the order of the rule hierarchy: hard clashes, then rules by importance, then preferences
 function scoreOf(V){const c=countsOf(V);return[c.hard,...exImp().map(k=>c[k]),c.a.m.pri*3+c.a.m.par*6+c.a.m.fb*3]}
 const better=(a,b)=>{for(let i=0;i<a.length;i++){if(a[i]<b[i])return true;if(a[i]>b[i])return false}return false};
@@ -1116,7 +1131,7 @@ function exFinish(why){const R=running;if(!R||!R.exact||R.finishing)return;R.fin
   logLine(`تمام شد در ${secTxt(el)}${label?' — '+label:''}`,'done');
   Object.values(R.st).forEach(s=>{if(s.state==='run'||s.state==='wait'){s.state=s.state==='run'?'cut':'skip'}});drawExact();
   setTimeout(()=>{
-    const Vn={id:uid(),n,name:'نسخه‌ی '+fa(n),ts:Date.now(),assign:V.assign,profMap:V.profMap,relaxed,sums:[],ok,causes:[],seed:0,log:R.log.map(l=>({...l,state:'done'})),el,
+    const Vn={id:uid(),n,name:'نسخه‌ی '+fa(n),ts:Date.now(),skipped:runSkipped.slice(),assign:V.assign,profMap:V.profMap,relaxed,sums:[],ok,causes:[],seed:0,log:R.log.map(l=>({...l,state:'done'})),el,
       exact:{src,why,proven:!!(proof&&proof.proven&&why==='done'),perfect:!!(proof&&proof.perfect),vals:proof?proof.vals:{},stages:Object.fromEntries(Object.entries(R.st).map(([k,s])=>[k,{state:s.state,text:s.text}]))}};
     if(why==='approved'){Vn.final=true;Vn.ok=true}
     running=null;S.versions.push(Vn);S.active=Vn.id;lastMove=null;save();pvNotify(false);
@@ -1257,7 +1272,7 @@ function printBy(by){const v=activeV();if(!v)return;const an=analyze(v),L=OV.mod
     if(sessions().some(x=>x.c.id===c.id&&v.assign[x.sid]&&v.assign[x.sid].d===d))pages.push({html:viewHTML(v,an,'all',{d,c:c.id},true)})}));
   if(!pages.length){toast('چیزی برای چاپ نیست');return}printPages(pages)}
 
-const BUILD='۱۴۰۵/۰۹/۲۷ — نسخه‌ی ۴۵';
+const BUILD='۱۴۰۵/۰۹/۲۷ — نسخه‌ی ۴۶';
 
 // ================= events =================
 document.addEventListener('click',ev=>{
@@ -1303,6 +1318,7 @@ document.addEventListener('click',ev=>{
     cohsort(){cohSort=!cohSort;render();return false},
     cmove(){const i=+t.dataset.i,j=i+ +t.dataset.dir;if(j<0||j>=S.cohorts.length)return false;const[c]=S.cohorts.splice(i,1);S.cohorts.splice(j,0,c)},
     clvl(){cohLvl=t.dataset.f;render();return false},
+    cohday(){const c=S.cohorts.find(z=>z.id===t.dataset.id);if(!c)return false;const d=+t.dataset.d;c.days=c.days||[];c.days.includes(d)?c.days.splice(c.days.indexOf(d),1):c.days.push(d);c.days.sort((a,b)=>a-b)},
     addgrp(){const c=C();c.groups.push({id:uid(),name:fa(c.groups.length+1),size:num(st.defs?.gSize)||50})},
     delgrp(){const c=C(),k=+t.dataset.k;c.groups.splice(k,1)},
     addcourse(){const c=C();c.courses.push({id:uid(),name:'درس '+fa(c.courses.length+1),kind:'نظری',ses:1,h:2,gap:'diff',type:st.roomTypes[0]||''})},
@@ -1322,7 +1338,8 @@ document.addEventListener('click',ev=>{
     hubhelp(){closeLanding();openHelp();return false},
     quickgen(){go('solve');generate();return false},
     theme(){setTimeout(()=>{if($('#hub'))renderHub()},0);const h=document.documentElement;const t=h.dataset.theme==='dark'?'light':'dark';h.dataset.theme=t;try{localStorage.setItem('gaah-theme',t)}catch(e){}$('.rail .theme').innerHTML=themeIcon();return false},
-    genforce(){generate(true);return false},
+    genforce(){generate(true,genSkip);return false},
+    genskip(){generate(true,true);return false},
     resetslots(){return later('ساعت‌ها به ساعت‌های ثابت دانشکده برگردد؟',()=>{st.slots=defSlots()},'بازگردانی')},
     activate(){S.active=t.dataset.id;lastMove=null},
     viewv(){S.active=t.dataset.id;lastMove=null;save();go('output');return false},
@@ -1447,18 +1464,18 @@ function exportDataXLSX(tpl){const wb=XLSX.utils.book_new();wb.Workbook={Views:[
        {pri:2,na:only({[D('شنبه')]:[['13:30','17:40']],[D('دوشنبه')]:[['08:00','10:30'],['13:30','17:40']]})}]});
      profs.push({name:'نسرین کاظمی',maxDays:0,maxH:0,na:[],teach:[{name:'ارائه معماری به کمک رایانه',pri:1,max:0}],pats:[
        {pri:1,na:only({[D('چهارشنبه')]:full})},{pri:2,na:only({[D('سه‌شنبه')]:full})}]})}
-    cohs=[{name:'ترم ۳',maxDays:0,fac:'دانشکده‌ی معماری',lvl:'کارشناسی',groups:[{name:'۱',size:50},{name:'۲',size:50}],courses:[{name:'مقدمات طراحی معماری ۳',kind:'عملی',ses:2,h:5,gap:'diff',type:'آتلیه'},{name:'ارائه معماری به کمک رایانه',kind:'نظری',ses:1,h:3,gap:'diff',type:'نظری'}]}]}
+    cohs=[{name:'ترم ۳',maxDays:0,fac:'دانشکده‌ی معماری',lvl:'کارشناسی',days:[DN.indexOf('شنبه'),DN.indexOf('یکشنبه'),DN.indexOf('دوشنبه'),DN.indexOf('سه‌شنبه')],groups:[{name:'۱',size:50},{name:'۲',size:50}],courses:[{name:'مقدمات طراحی معماری ۳',kind:'عملی',ses:2,h:5,gap:'diff',type:'آتلیه'},{name:'ارائه معماری به کمک رایانه',kind:'نظری',ses:1,h:3,gap:'diff',type:'نظری'}]}]}
   add(SH.info,[['راهنمای فایل ورود داده'],[''],['• نام شیت‌ها و عنوان ستون‌ها را تغییر ندهید.'],
     ['• بازه‌ها: ساعت‌های ثابت دانشکده؛ «استراحت» = ۱ یعنی کلاس تعطیل و بعدش ادامه. اگر این شیت نباشد، همان ساعت‌های ثابت استفاده می‌شود.'],
     ['• دروس: «عملی/نظری»، «جلسه در هفته» و «H هر جلسه». نظری = یک استاد برای هر گروه. عملی = دو استاد برای هر گروه (هر کدام نصف گروه؛ دانشجو یکی را انتخاب می‌کند).'],
     ['• استاد-درس: هر ردیف یعنی این استاد می‌تواند این درس را بدهد. اولویت ۱ = بهترین تا ۵. «حداکثر بخش» = حداکثر چند کلاس از این درس (خالی = بدون سقف). درس‌های هم‌نام در ورودی‌های مختلف مشترک‌اند.'],
     ['• فرمت قدیمی هم پذیرفته می‌شود (درس‌های «… - بخش ۱ (جلسه ۱)» و شیت «تخصیص استاد»).'],
-    ['• سقف روز و سقف H روزانه‌ی ۰ یعنی بدون محدودیت. در شیت‌های دسترسی: ۱ = در دسترس، ۰ = ناموجود.'],['• «سقف کل کد» در شیت استادها: حداکثر تعداد گروه‌هایی که استاد در همه‌ی درس‌ها روی هم می‌گیرد (خالی یا ۰ = بدون سقف). مثال: ۱ یعنی فقط یکی از درس‌هایش، فقط یک گروه.'],['• دسترسی جایگزین: برای استادی که چند حالت زمانی دارد و فقط یکی باید انتخاب شود. هر الگو برای هر روز یک ردیف دارد (نام، شماره‌ی الگو، اولویت، روز و ستون‌های ساعت مثل «دسترسی استاد»). اولویت ۱ = بهترین. برای ترجیح روز (مثلاً اول چهارشنبه، اگر نشد سه‌شنبه) هر روز را یک الگو با اولویت ۱، ۲، … بنویسید. اگر استادی در این شیت باشد، ردیف‌هایش در «دسترسی استاد» نادیده گرفته می‌شود.'],['• ستون «دانشکده» در شیت‌های کلاس‌ها و ورودی‌ها اختیاری است و فقط برای نمایش و فیلتر استفاده می‌شود؛ اگر خالی یا نباشد، دانشکده‌ی قبلی هر کلاس/ورودی حفظ می‌شود.']],[110]);
+    ['• سقف روز و سقف H روزانه‌ی ۰ یعنی بدون محدودیت. در شیت‌های دسترسی: ۱ = در دسترس، ۰ = ناموجود.'],['• «سقف کل کد» در شیت استادها: حداکثر تعداد گروه‌هایی که استاد در همه‌ی درس‌ها روی هم می‌گیرد (خالی یا ۰ = بدون سقف). مثال: ۱ یعنی فقط یکی از درس‌هایش، فقط یک گروه.'],['• دسترسی جایگزین: برای استادی که چند حالت زمانی دارد و فقط یکی باید انتخاب شود. هر الگو برای هر روز یک ردیف دارد (نام، شماره‌ی الگو، اولویت، روز و ستون‌های ساعت مثل «دسترسی استاد»). اولویت ۱ = بهترین. برای ترجیح روز (مثلاً اول چهارشنبه، اگر نشد سه‌شنبه) هر روز را یک الگو با اولویت ۱، ۲، … بنویسید. اگر استادی در این شیت باشد، ردیف‌هایش در «دسترسی استاد» نادیده گرفته می‌شود.'],['• «روزهای مجاز» در شیت ورودی‌ها: روزهایی که همه‌ی جلسه‌های درس‌های آن ورودی فقط در آن‌ها چیده می‌شوند، با «،» جدا (مثلاً «یکشنبه، دوشنبه»). خالی = همه‌ی روزها. این قانون قطعی است.'],['• ستون «دانشکده» در شیت‌های کلاس‌ها و ورودی‌ها اختیاری است و فقط برای نمایش و فیلتر استفاده می‌شود؛ اگر خالی یا نباشد، دانشکده‌ی قبلی هر کلاس/ورودی حفظ می‌شود.']],[110]);
   add(SH.slots,[['شروع','پایان','استراحت'],...sl.map(s=>[s.start,s.end,s.brk?1:0])],[8,8,9]);
   add(SH.rooms,[['نام','نوع','ظرفیت','دانشکده'],...rooms.map(r=>[r.name,r.type,num(r.cap),r.fac||''])],[18,12,8,22]);
   add(SH.profs,[['نام','سقف روز','سقف H روزانه','سقف کل کد'],...profs.map(p=>[p.name,num(p.maxDays),num(p.maxH),num(p.maxK)||''])],[22,10,13,11]);
   add(SH.teach,[['استاد','درس','اولویت','حداکثر بخش'],...profs.flatMap(p=>(p.teach||[]).map(t=>[p.name,t.name,num(t.pri)||1,num(t.max)||'']))],[22,32,8,12]);
-  add(SH.coh,[['ورودی','سقف روز','دانشکده','مقطع'],...cohs.map(c=>[c.name,num(c.maxDays),c.fac||'',c.lvl||''])],[14,10,22,16]);
+  add(SH.coh,[['ورودی','سقف روز','دانشکده','مقطع','روزهای مجاز'],...cohs.map(c=>[c.name,num(c.maxDays),c.fac||'',c.lvl||'',(c.days||[]).map(d=>DN[d]).join('، ')])],[14,10,22,16,26]);
   add(SH.grp,[['ورودی','گروه','تعداد دانشجو'],...cohs.flatMap(c=>c.groups.map(g=>[c.name,g.name,num(g.size)]))],[14,8,14]);
   add(SH.crs,[['ورودی','درس','کد درس','عملی/نظری','جلسه در هفته','H هر جلسه','فاصله‌ی جلسه‌ها','نوع کلاس','واحد نظری','واحد عملی','اجباری/اختیاری','نصف گروه (عملی)'],...cohs.flatMap(c=>c.courses.map(x=>[c.name,x.name,x.code||'',x.kind==='عملی'?'عملی':'نظری',Math.max(1,num(x.ses)),num(x.h),GAPX[x.gap||'diff'],x.type,num(x.uT)||'',num(x.uP)||'',x.req||'',x.kind==='عملی'?(x.split===false?'خیر':'بله'):'']))],[14,32,12,11,12,10,18,10,10,10,13,14]);
   add(SH.pav,avRows(profs),[22,10,...sl.map(()=>7)]);
@@ -1482,8 +1499,8 @@ function importXLSX(buf){const wb=XLSX.read(buf,{type:'array'});
   rooms.forEach(r=>{if(r.type&&!st.roomTypes.includes(r.type))st.roomTypes.push(r.type)});
   const pT=table(SH.profs),pH=pT.col('سقف H'),pK=pT.col('سقف کل کد');const keepP=n=>old.p.find(x=>x.name===n)||{};const keepLims=n=>JSON.parse(JSON.stringify((old.p.find(x=>x.name===n)||{}).lims||[]));const profs=pT.rows.map(r=>({id:reuse(old.p,T(r[0])),name:T(r[0]),maxDays:num(r[1]),maxH:pH>=0?num(r[pH]):0,maxK:pK>=0?num(r[pK]):num(keepP(T(r[0])).maxK),na:[],teach:[],lims:keepLims(T(r[0])),pats:JSON.parse(JSON.stringify(keepP(T(r[0])).pats||[]))}));
   const pBy=n=>{n=T(n);let p=profs.find(x=>x.name===n);if(!p&&n){p={id:reuse(old.p,n),name:n,maxDays:0,maxH:0,maxK:num(keepP(n).maxK),na:[],teach:[],lims:keepLims(n),pats:JSON.parse(JSON.stringify(keepP(n).pats||[]))};profs.push(p)}return p};
-  const kT=table(SH.coh),kF=kT.col('دانشکده'),kL=kT.col('مقطع');const keepLvl=n=>{const o=old.c.find(x=>x.name===n);return o&&o.lvl!=null?o.lvl:guessLvl(n)};const lvlOf=v=>{v=T(v);return LVLS.find(x=>x===v)||(v?guessLvl(v)||v:'')};const cohs=kT.rows.map(r=>({id:reuse(old.c,T(r[0])),name:T(r[0]),maxDays:num(r[1]),groups:[],courses:[],fac:(kF>=0&&T(r[kF]))||keepFac(old.c,T(r[0])),lvl:(kL>=0&&T(r[kL]))?lvlOf(r[kL]):keepLvl(T(r[0]))}));if(!Array.isArray(st.faculties))st.faculties=[];[...rooms,...cohs].forEach(x=>{if(x.fac&&!st.faculties.includes(x.fac))st.faculties.push(x.fac)});
-  const cBy=n=>{n=T(n);let c=cohs.find(c=>c.name===n||fa(c.name)===fa(n));if(!c&&n){c={id:reuse(old.c,n),name:n,maxDays:0,groups:[],courses:[],fac:keepFac(old.c,n),lvl:keepLvl(n)};cohs.push(c)}return c};
+  const kT=table(SH.coh),kF=kT.col('دانشکده'),kL=kT.col('مقطع'),kD=kT.col('روزهای مجاز');const keepDays=n=>{const o=old.c.find(x=>x.name===n);return o&&o.days?[...o.days]:[]};const dKey=z=>String(z).replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c]+/g,'');const daysOf=v=>[...new Set(T(v).replace(/(سه|پنج)[\s\u200c]+شنبه/g,'$1شنبه').split(/[،,؛;\/\-\s]+/).map(z=>DN.findIndex(n=>dKey(n)===dKey(z))).filter(d=>d>=0))].sort((a,b)=>a-b);const keepLvl=n=>{const o=old.c.find(x=>x.name===n);return o&&o.lvl!=null?o.lvl:guessLvl(n)};const lvlOf=v=>{v=T(v);return LVLS.find(x=>x===v)||(v?guessLvl(v)||v:'')};const cohs=kT.rows.map(r=>({id:reuse(old.c,T(r[0])),name:T(r[0]),maxDays:num(r[1]),groups:[],courses:[],fac:(kF>=0&&T(r[kF]))||keepFac(old.c,T(r[0])),lvl:(kL>=0&&T(r[kL]))?lvlOf(r[kL]):keepLvl(T(r[0])),days:kD>=0?daysOf(r[kD]):keepDays(T(r[0]))}));if(!Array.isArray(st.faculties))st.faculties=[];[...rooms,...cohs].forEach(x=>{if(x.fac&&!st.faculties.includes(x.fac))st.faculties.push(x.fac)});
+  const cBy=n=>{n=T(n);let c=cohs.find(c=>c.name===n||fa(c.name)===fa(n));if(!c&&n){c={id:reuse(old.c,n),name:n,maxDays:0,groups:[],courses:[],fac:keepFac(old.c,n),lvl:keepLvl(n),days:keepDays(n)};cohs.push(c)}return c};
   const oc=c=>old.c.find(x=>x.id===(c&&c.id));
   table(SH.grp).rows.forEach(r=>{const c=cBy(r[0]);if(c)c.groups.push({id:reuse(oc(c)?oc(c).groups:[],fa(T(r[1]))),name:fa(T(r[1])),size:num(r[2])})});
   const cT=table(SH.crs);const ci={ses:cT.col('جلسه در هفته','تعداد جلسه'),h:cT.col('H هر جلسه','H'),par:cT.col('استاد موازی'),cap:cT.col('ظرفیت'),kind:cT.col('عملی'),code:cT.col('کد'),gap:cT.col('فاصله'),type:cT.col('نوع کلاس','نوع'),uT:cT.col('واحد نظری'),uP:cT.col('واحد عملی'),req:cT.col('اجباری','اختیاری'),split:cT.col('نصف گروه')};
@@ -1573,17 +1590,17 @@ const HELP=[
  ['تنظیمات — بازه‌های زمانی','ساعت‌های ثابت دانشکده از ۰۸:۰۰ تا ۱۷:۴۰ است. بازه‌ی «استراحت» (۱۲:۱۰ تا ۱۲:۴۰) کلاس ندارد؛ کلاسی که به آن برسد بعد از استراحت ادامه پیدا می‌کند و استراحت پرت حساب نمی‌شود. دکمه‌ی «بازگردانی ساعت‌های ثابت» همه را به حالت اول برمی‌گرداند.'],
  ['تنظیمات — مشخصات ترم','نام دانشکده، نیمسال، سال تحصیلی و تاریخ شروع کلاس‌ها. این خط در سربرگ چاپ، PDF، اکسل و لیست دانشجو می‌آید.'],
  ['کلاس‌ها — انواع کلاس و جایگزین','هر درس یک نوع کلاس می‌خواهد (نظری، آتلیه، کارگاه، سایت…). در صفحه‌ی «کلاس‌ها»، بخش «تنظیمات بیشتر ← انواع کلاس و جایگزین»، نوع تازه اضافه یا حذف می‌کنید و مشخص می‌کنید اگر کلاس هم‌نوع پر بود، درس در کدام نوع دیگر بنشیند. اولویت همیشه با درس صاحب آن کلاس است.'],
- ['تنظیمات — سلسله‌مراتب قوانین','«بدون تداخل» همیشه قطعی است: یک استاد یا یک گروه یا یک کلاس نمی‌تواند هم‌زمان دو جا باشد. بقیه‌ی قوانین به ترتیبی که اینجا می‌چینید یکی‌یکی بهتر می‌شوند؛ ترتیب پیش‌فرض: سقف روز دانشجو، پرت دانشجو، پرت استاد، سقف روز استاد. موتور هر قانون را تا جای ممکن کم می‌کند و بعد آن را ثابت نگه می‌دارد و سراغ قانون بعدی می‌رود؛ پس قانون بالاتر هیچ‌وقت فدای پایین‌تر نمی‌شود. سقف روز اگر برای گروهی ممکن نباشد، فقط برای همان گروه بالا می‌رود و دلیلش در پیش‌نمایش نوشته می‌شود. «ترجیح الگوی دسترسی استاد» هم یکی از همین قوانین است: برای استادهایی که چند الگوی دسترسی دارند، تعیین می‌کند گرفتن الگوی با اولویت بهتر چقدر مهم است؛ با ↑ ↓ جایش را عوض کنید (این قانون «قطعی» نمی‌شود؛ خودِ ماندن در یکی از الگوها همیشه قطعی است).'],
+ ['تنظیمات — سلسله‌مراتب قوانین','«بدون تداخل» همیشه قطعی است: یک استاد یا یک گروه یا یک کلاس نمی‌تواند هم‌زمان دو جا باشد. بقیه‌ی قوانین به ترتیبی که اینجا می‌چینید یکی‌یکی بهتر می‌شوند؛ ترتیب پیش‌فرض: سقف روز دانشجو، پرت دانشجو، پرت استاد، سقف روز استاد. موتور هر قانون را تا جای ممکن کم می‌کند و بعد آن را ثابت نگه می‌دارد و سراغ قانون بعدی می‌رود؛ پس قانون بالاتر هیچ‌وقت فدای پایین‌تر نمی‌شود. سقف روز اگر برای گروهی ممکن نباشد، فقط برای همان گروه بالا می‌رود و دلیلش در پیش‌نمایش نوشته می‌شود. «ترجیح الگوی دسترسی استاد» هم یکی از همین قوانین است: برای استادهایی که چند الگوی دسترسی دارند، تعیین می‌کند گرفتن الگوی با اولویت بهتر چقدر مهم است؛ با ↑ ↓ جایش را عوض کنید (این قانون «قطعی» نمی‌شود؛ خودِ ماندن در یکی از الگوها همیشه قطعی است). «کم‌تنوعی درس استاد» هم یک ترجیح است: هر استاد تا جای ممکن گروه‌هایش را از درس‌های کمتری بگیرد (اگر ۳ کد دارد، بهتر است ۳ گروه از یک درس باشد تا ۳ درس متفاوت). درس‌های هم‌نام در ورودی‌های مختلف یک درس حساب می‌شوند. پیش‌فرض این قانون بعد از «پرت زمانی استاد» و «سقف روز استاد» است؛ با ↑ ↓ جایش را عوض کنید.'],
  ['دانشکده‌ها','در «تنظیمات ← دانشکده‌ها» اسم دانشکده‌ها را یک بار بنویسید. بعد در صفحه‌ی «کلاس‌ها» برای هر کلاس و در «ورودی‌ها و دروس» برای هر ورودی، دانشکده را از منو انتخاب کنید (دروس، دانشکده‌ی ورودی‌شان را دارند). بالای صفحه‌ی کلاس‌ها با دکمه‌های فیلتر فقط کلاس‌های یک دانشکده را ببینید (صفحه‌ی ورودی‌ها بر اساس «مقطع» فیلتر می‌شود). این ستون فقط برای نمایش و فیلتر است و روی چیدمان برنامه اثری ندارد. وقتی بیش از یک دانشکده تعریف شده، نام کوتاه دانشکده کنار نام کلاس در جدول، لیست، چاپ و اکسل برنامه هم می‌آید. حذف یک دانشکده از لیست چیزی را پاک نمی‌کند؛ فقط آن کلاس‌ها و ورودی‌ها «بدون دانشکده» می‌شوند. در اکسل، ستون «دانشکده» در شیت‌های کلاس‌ها و ورودی‌ها اختیاری است.'],
  ['جست‌وجو','در صفحه‌های کلاس‌ها، استادها، ورودی‌ها و دروس، و خروجی، دکمه‌ی ذره‌بین بالا سمت چپ را بزنید (یا Ctrl+F / ⌘F). با تایپ، فقط موارد منطبق در همان صفحه می‌مانند: در کلاس‌ها شماره، نوع یا دانشکده؛ در استادها نام استاد یا درس‌هایش؛ در ورودی‌ها نام یا کد درس، استادها یا نام ورودی؛ در خروجی، بلوک‌های همان درس، استاد، کلاس یا گروه پررنگ می‌مانند و بقیه کم‌رنگ می‌شوند. چند کلمه با فاصله یعنی همه‌شان باید باشند. Esc یا دوباره زدن ذره‌بین جست‌وجو را پاک می‌کند. منوهای بازشونده‌ای که بیش از ۶ گزینه دارند (مثل انتخاب درس یا استاد) هم بالایشان یک کادر جست‌وجو دارند؛ تایپ کنید و Enter بزنید تا اولین مورد انتخاب شود.'],
  ['کلاس‌ها','هر ردیف یک کلاس است: شماره، دانشکده، نوع و ظرفیت. نوار هفته نشان می‌دهد هر بازه آزاد است، در نسخه‌ی فعال پر شده یا ناموجود است؛ روی آن یا روی «زمان آزاد» کلیک کنید تا زمان‌های در دسترس را با کشیدن روی جدول تغییر دهید. ستون «اشغال» درصد استفاده در نسخه‌ی فعال است.'],
  ['استادها','برای هر استاد سقف روز، سقف ساعت روزانه و زمان در دسترس را تعیین کنید. صفر یعنی بدون سقف. با باز کردن هر استاد، درس‌هایی که می‌تواند بدهد را با اولویت و حداکثر بخش اضافه کنید. با «سقف تعداد درس» می‌گویید از بین چند درسش حداکثر چندتا را بگیرد (مثلاً از بین این سه درس حداکثر یکی)؛ برنامه انتخاب می‌کند کدام، و از هر درسی که گرفت می‌تواند تا «حداکثر بخش» همان درس گروه بگیرد. این سقف در اکسل نیست و با ورود اکسل برای استادِ هم‌نام حفظ می‌شود. «سقف کل کد» = حداکثر تعداد گروه‌هایی که استاد در همه‌ی درس‌هایش روی هم می‌گیرد (۰ = بدون سقف)؛ مثلاً ۱ یعنی فقط یک گروه از یکی از درس‌هایش، و ۴ یعنی در کل ۴ گروه.'],
  ['الگوهای جایگزین دسترسی استاد','وقتی استادی چند حالت زمانی دارد و فقط یکی باید انتخاب شود (مثلاً «یا یکشنبه کامل، یا سه‌شنبه کامل، یا شنبه بعدازظهر + دوشنبه»)، در پنجره‌ی «زمان در دسترس» استاد دکمه‌ی «+ افزودن الگوی جایگزین» را بزنید. هر الگو تب خودش را دارد با جدول روز × ساعت و یک «اولویت» (۱ = بهترین). اگر استاد حتی یک الگو داشته باشد، جدول قبلی‌اش استفاده نمی‌شود. برنامه دقیقاً یکی از الگوها را برای او انتخاب می‌کند و همه‌ی کلاس‌هایش فقط در همان الگو قرار می‌گیرند؛ سقف روز و سقف H روزانه‌اش هم مثل قبل رعایت می‌شود. الگوی با اولویت بدتر فقط وقتی انتخاب می‌شود که لازم باشد (قانون «ترجیح الگوی دسترسی استاد»). برای ترجیح روز (مثلاً اول چهارشنبه، اگر نشد سه‌شنبه) هر روز را یک الگو بگذارید با اولویت ۱، ۲، ۳. در پیش‌نمایش و در جدول هر استاد نوشته می‌شود کدام الگو انتخاب شد. در اکسل، شیت «دسترسی جایگزین» همین را نگه می‌دارد (نام، الگو، اولویت، روز و ستون‌های ساعت).'],
  ['اولویت و حداکثر بخش','اولویت ۱ یعنی بهترین گزینه برای آن درس و ۵ یعنی آخرین گزینه. «حداکثر بخش» یعنی این استاد حداکثر چند کلاس از این درس بگیرد؛ خالی یعنی بدون سقف. این دو در صفحه‌ی استاد و زیر هر درس یکی هستند و با هم هماهنگ می‌شوند.'],
- ['ورودی‌ها و دروس','هر ورودی (مثلاً «ترم ۳») گروه‌ها، تعداد دانشجو و سقف روز حضور دارد. زیر هر درس، استادهای آن درس دیده می‌شوند؛ بقیه‌ی تنظیمات درس با دکمه‌ی «تنظیمات بیشتر» باز می‌شود. در درس عملی، گزینه‌ی «گروه نصف شود؟» تعیین می‌کند گروه بین دو استاد نصف شود (پیش‌فرض) یا یک استاد کل گروه را بگیرد؛ در اکسل، ستون «نصف گروه (عملی)» با «بله / خیر» همین را می‌گوید و اگر نباشد، مقدار قبلی می‌ماند. هر ورودی یک «مقطع» دارد (کارشناسی، کارشناسی ارشد، دکترا) که از روی نامش حدس زده می‌شود و از منو عوض می‌شود؛ دکمه‌های بالای صفحه ورودی‌ها را بر اساس مقطع فیلتر می‌کنند. با دکمه‌ی «جمع کردن و مرتب‌سازی» همه‌ی ورودی‌ها به یک فهرست کوتاه تبدیل می‌شوند که با کشیدن یا ↑ ↓ ترتیبشان را عوض می‌کنید؛ همین ترتیب در خروجی، چاپ و اکسل استفاده می‌شود. «باز کردن همه» برمی‌گرداند. در اکسل، ستون «مقطع» در شیت ورودی‌ها است.'],
+ ['ورودی‌ها و دروس','هر ورودی (مثلاً «ترم ۳») گروه‌ها، تعداد دانشجو و سقف روز حضور دارد. زیر هر درس، استادهای آن درس دیده می‌شوند؛ بقیه‌ی تنظیمات درس با دکمه‌ی «تنظیمات بیشتر» باز می‌شود. در درس عملی، گزینه‌ی «گروه نصف شود؟» تعیین می‌کند گروه بین دو استاد نصف شود (پیش‌فرض) یا یک استاد کل گروه را بگیرد؛ در اکسل، ستون «نصف گروه (عملی)» با «بله / خیر» همین را می‌گوید و اگر نباشد، مقدار قبلی می‌ماند. هر ورودی یک «مقطع» دارد (کارشناسی، کارشناسی ارشد، دکترا) که از روی نامش حدس زده می‌شود و از منو عوض می‌شود؛ دکمه‌های بالای صفحه ورودی‌ها را بر اساس مقطع فیلتر می‌کنند. با دکمه‌ی «جمع کردن و مرتب‌سازی» همه‌ی ورودی‌ها به یک فهرست کوتاه تبدیل می‌شوند که با کشیدن یا ↑ ↓ ترتیبشان را عوض می‌کنید؛ همین ترتیب در خروجی، چاپ و اکسل استفاده می‌شود. «باز کردن همه» برمی‌گرداند. در اکسل، ستون «مقطع» در شیت ورودی‌ها است. در سربرگ هر ورودی، «روزهای مجاز» را با زدن روی روزها انتخاب کنید: همه‌ی جلسه‌های درس‌های آن ورودی فقط در همین روزها چیده می‌شوند (قانون قطعی). اگر هیچ روزی انتخاب نشده باشد یعنی همه‌ی روزها. در اکسل، ستون «روزهای مجاز» در شیت ورودی‌ها با «،» جدا می‌شود (مثلاً «یکشنبه، دوشنبه»).'],
  ['درس عملی و نظری','درس نظری برای هر گروه یک استاد می‌گیرد. درس عملی برای هر گروه دو استاد می‌گیرد که هر کدام نصف گروه را دارند و دانشجو یکی را انتخاب می‌کند؛ این دو کلاس لازم نیست هم‌زمان باشند.'],
  ['محدودیت‌های درس','در «تنظیمات بیشتر» هر درس می‌توانید روزهای مجاز، زودترین شروع، دیرترین پایان و یک کلاس ثابت تعیین کنید. برنامه فقط در همین چارچوب می‌چیند؛ اگر چارچوب جایی باقی نگذارد، قبل از اجرا هشدار قطعی می‌دهد.'],
- ['قفل‌ها','در پایین هر ورودی، «قفل‌ها» را باز کنید. قفل زمان یک جلسه‌ی یک گروه را به روز و ساعت مشخص می‌بندد (در درس عملی دوکلاسه، فقط همان کلاس). در قفل زمان می‌توانید استاد را هم انتخاب کنید (پیش‌فرض «هر استاد»)؛ در درس عملیِ نصف‌شده، نیمه را هم انتخاب کنید (اگر «هر دو نیمه» باشد، استاد برای نیمه‌ی ۱ قفل می‌شود). قفل کلاس یک درس (یا یکی از استادهایش) را همیشه در یک کلاس می‌نشاند. قفل استاد یعنی «این استاد این درس را فقط این روز و این ساعت می‌گوید»: گروه را برنامه انتخاب می‌کند، استاد حتماً حداقل یک گروه از این درس را می‌گیرد و همه‌ی جلسه‌هایش از این درس فقط در زمان‌های قفل شروع می‌شوند؛ برای چند زمان (مثلاً درس دوجلسه‌ای) چند ردیف بزنید. استاد باید در فهرست استادهای آن درس باشد. اگر قفلی ناممکن باشد (مثلاً استادِ قفل‌شده در آن ساعت در دسترس نیست، یا روز قفل فعال نیست)، برنامه اصلاً شروع نمی‌شود و فهرست قفل‌های ناممکن را نشان می‌دهد تا اصلاحشان کنید. در پنجره‌ی پیش‌نمایش با زدن روی هر کلاس، و در جدول خروجی با کلید «قفل زمان و استاد»، زمان و استاد فعلی آن جلسه با هم قفل می‌شوند؛ این قفل‌ها بعد از پایان کار هم می‌مانند. در قفل زمان و قفل استاد می‌توانید ساعت را «— هر ساعت —» بگذارید تا فقط روز قفل شود و ساعت را برنامه انتخاب کند.'],
+ ['قفل‌ها','در پایین هر ورودی، «قفل‌ها» را باز کنید. قفل زمان یک جلسه‌ی یک گروه را به روز و ساعت مشخص می‌بندد (در درس عملی دوکلاسه، فقط همان کلاس). در قفل زمان می‌توانید استاد را هم انتخاب کنید (پیش‌فرض «هر استاد»)؛ در درس عملیِ نصف‌شده، نیمه را هم انتخاب کنید (اگر «هر دو نیمه» باشد، استاد برای نیمه‌ی ۱ قفل می‌شود). قفل کلاس یک درس (یا یکی از استادهایش) را همیشه در یک کلاس می‌نشاند. قفل استاد یعنی «این استاد این درس را فقط این روز و این ساعت می‌گوید»: گروه را برنامه انتخاب می‌کند، استاد حتماً حداقل یک گروه از این درس را می‌گیرد و همه‌ی جلسه‌هایش از این درس فقط در زمان‌های قفل شروع می‌شوند؛ برای چند زمان (مثلاً درس دوجلسه‌ای) چند ردیف بزنید. استاد باید در فهرست استادهای آن درس باشد. اگر قفلی ناممکن باشد (مثلاً استادِ قفل‌شده در آن ساعت در دسترس نیست، یا روز قفل فعال نیست)، برنامه اصلاً شروع نمی‌شود و فهرست قفل‌های ناممکن را نشان می‌دهد تا اصلاحشان کنید. در پنجره‌ی پیش‌نمایش با زدن روی هر کلاس، و در جدول خروجی با کلید «قفل زمان و استاد»، زمان و استاد فعلی آن جلسه با هم قفل می‌شوند؛ این قفل‌ها بعد از پایان کار هم می‌مانند. در قفل زمان و قفل استاد می‌توانید ساعت را «— هر ساعت —» بگذارید تا فقط روز قفل شود و ساعت را برنامه انتخاب کند. اگر هنگام «تولید برنامه» قانونی ناممکن باشد (قفل، روزهای مجاز، سقف کل کد یا الگوی دسترسی)، پنجره‌ای فهرستشان را نشان می‌دهد با دو دکمه: «اصلاح می‌کنم» یا «بدون این‌ها بساز». در حالت دوم برنامه فقط همان قانون‌ها را در این اجرا کنار می‌گذارد، بقیه را رعایت می‌کند و بالای صفحه‌ی خروجی، زیر عنوان «… قانون انجام نشد چون ناممکن بود»، فهرستشان را با نسخه نگه می‌دارد. چیزی از داده‌ها پاک نمی‌شود.'],
  ['تولید برنامه','دکمه‌ی تولید را بزنید. اول یک «جست‌وجوی سریع» (حداکثر یک دقیقه) نقطه‌ی شروع می‌سازد. اگر داده خیلی فشرده باشد و نقطه‌ی شروع تداخل داشته باشد، «پله‌ی صفر» اول برای هر جلسه یک جای بی‌تداخل پیدا می‌کند (روی داده‌ی خیلی فشرده ممکن است ده تا بیست دقیقه طول بکشد؛ عدد «جلسه‌ی بی‌جا» کم‌کم پایین می‌آید). اگر در آخر یکی دو جلسه بی‌جا بماند، در سینی می‌رود تا دستی بچینید. بعد موتور پله‌پله جلو می‌رود: یک پله برای هر قانون به ترتیب تنظیمات و در آخر «جزئیات» (اولویت استاد، موازی بودن، کلاس جایگزین). در هر پله، کلاس‌های چند گروه یا چند استاد یا یک روز آزاد می‌شوند و بقیه ثابت می‌مانند تا آن بخش بهتر چیده شود. وقتی پله‌ای دیگر بهتر نشود، پله‌ی بعد شروع می‌شود. «رد شدن از این پله» در کارت همان پله، بعد از دور فعلی می‌رود پله‌ی بعد. «همین کافی است» بهترین چینشِ تا آن لحظه را نگه می‌دارد.'],
  ['پیش‌نویس ناقص','اگر نسخه‌ای نقص قطعی (مثل تداخل) داشته باشد، بالای خروجی برچسب «پیش‌نویس ناقص» می‌گیرد. اگر با جابه‌جا کردن بلوک‌ها نقص قطعی را برطرف کنید، نوار سبز می‌شود و دکمه‌ی «نهایی کن» می‌آید؛ اگر هنوز نقص ملایم (مثل پرت) مانده باشد، قبل از نهایی کردن خلاصه‌اش را می‌بینید. نسخه‌ی نهایی در جدول نسخه‌ها و بالای خروجی برچسب «نهایی» دارد.'],
  ['پیش‌نمایش و تأیید','هر وقت برنامه‌ی کاملی آماده شود و بعد هر بار که محسوس بهتر شود (یک گروه کمتر از سقف روز رد شود، یا پرت‌ها دست‌کم ۱۰٪ یا ۲ بازه کم شود؛ حداکثر هر یک دقیقه یک‌بار)، پنجره‌ی تمام‌صفحه‌ی پیش‌نمایش باز می‌شود: نمای کلان، یک تب برای هر گروه، خلاصه‌ی عددی با تغییر نسبت به پیش‌نمایش قبلی، و کلاس‌های جابه‌جاشده با حاشیه‌ی نارنجی. «همین نهایی است» آن را نسخه‌ی نهایی می‌کند و به خروجی می‌رود؛ «بهترش کن» ادامه می‌دهد؛ «ذخیره‌ی پیش‌نویس» یک نسخه‌ی کمکی می‌سازد و پنجره باز می‌ماند. اگر ۵ دقیقه بهبود محسوسی پیدا نشود، پیش‌نمایشی با پیام «احتمالاً همین بهترین است» می‌آید. اگر در تب دیگری باشید، عنوان تب عوض می‌شود و صدای کوتاهی پخش می‌شود.'],,
