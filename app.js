@@ -1257,7 +1257,7 @@ function printBy(by){const v=activeV();if(!v)return;const an=analyze(v),L=OV.mod
     if(sessions().some(x=>x.c.id===c.id&&v.assign[x.sid]&&v.assign[x.sid].d===d))pages.push({html:viewHTML(v,an,'all',{d,c:c.id},true)})}));
   if(!pages.length){toast('چیزی برای چاپ نیست');return}printPages(pages)}
 
-const BUILD='۱۴۰۵/۰۹/۲۷ — نسخه‌ی ۴۴';
+const BUILD='۱۴۰۵/۰۹/۲۷ — نسخه‌ی ۴۵';
 
 // ================= events =================
 document.addEventListener('click',ev=>{
