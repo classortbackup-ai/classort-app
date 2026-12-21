@@ -45,6 +45,7 @@ function patChoice(V){const out={};const hp=S.profs.filter(hasPats);if(!hp.lengt
 const effNA=(p,V,PC)=>{if(!hasPats(p))return p.na||[];const i=(PC||patChoice(V))[p.id];return(p.pats[i??0]||p.pats[0]).na||[]};
 const patLbl=(p,i)=>`الگوی ${fa(i+1)}${(num(p.pats[i].pri)||1)>1?` (اولویت ${fa(num(p.pats[i].pri)||1)})`:''}`;
 const placeMin=()=>Math.max(1,num((S.settings.defs||{}).placeMin)||20);
+const totMin=()=>Math.max(5,num((S.settings.defs||{}).totalMin)||60);
 const MAXMS=()=>Math.max(1,num(S.settings.maxMin)||10)*60*1000;
 const cname=n=>String(n||'').trim();
 // the faculty's fixed timetable grid (50-minute periods, 12:10–12:40 break)
@@ -346,7 +347,20 @@ function analyze(V){
     return[gaps,nd,max>0?Math.max(0,nd-max):0]};
   for(const c of S.cohorts)for(const g of c.groups){const cells=occ.g[c.id+':'+g.id];if(!cells)continue;const[a,b,e]=spanF(cells,rel.includes('sgap')?'soft':'hard',rel.includes('sdays')?'soft':'hard',num(c.maxDays),`${c.name} گروه ${g.name}`,'',0);m.sgap+=a;m.sdays+=b;m.ng++;m.sdx+=e}
   for(const p of S.profs){const cells=occ.p[p.id];if(!cells)continue;const[a,b,e]=spanF(cells,rel.includes('pgap')?'soft':'hard',rel.includes('pdays')?'soft':'hard',num(p.maxDays),p.name,'استاد',num(p.maxH));m.pgap+=a;m.pdays+=b;m.pdx+=e}
-  un.forEach(x=>items.push({lvl:'hard',text:`«${title(x,V)}» ${gLabel(x)} جای‌گذاری نشده.`,sids:[x.sid],meta:{k:'un',x}}));
+  const whyUn=x=>{const pid0=pidOf(x,V),pids=pid0?[pid0]:[...new Set(eligOf(x.co.name).map(e=>e.p.id))];const cd=(x.c.days||[]).filter(d=>ds.includes(d)),kd=x.co.days||[];const T={g:0,pna:0,pb:0,ok:0,np:0},blk={};let tot=0;
+    const NA={};pids.forEach(pid=>{const P=profById(pid);NA[pid]=new Set(P?effNA(P,V,PC):[])});
+    for(const d of ds){if(cd.length&&!cd.includes(d))continue;if(kd.length&&!kd.includes(d))continue;for(let s=0;s<brk.length;s++){const cells=cellsOf(s,x.h,brk);if(!cells)continue;tot++;
+      const gb=[...new Set(cells.flatMap(c=>(occ.g[gKey(x)]||{})[d+'-'+c]||[]))];if(gb.length){T.g++;gb.forEach(z=>blk[z]=(blk[z]||0)+1);continue}
+      if(!pids.length){T.np++;continue}let free=false,na=0;
+      for(const pid of pids){if(cells.some(c=>NA[pid].has(d+'-'+c))){na++;continue}const pb=[...new Set(cells.flatMap(c=>(occ.p[pid]||{})[d+'-'+c]||[]))];if(pb.length){pb.forEach(z=>blk[z]=(blk[z]||0)+1);continue}free=true;break}
+      if(free)T.ok++;else if(na===pids.length)T.pna++;else T.pb++}}
+    if(!tot)return'هیچ زمانی با «روزهای مجاز» ورودی و درس جور نیست';if(!pids.length)return'هیچ استادی این درس را نمی‌دهد';
+    const pn=pids.length===1?(profById(pids[0])?.name||'استاد'):'استادهای این درس';const parts=[];
+    if(T.g)parts.push(`${fa(T.g)} زمان: همین گروه درس دیگری دارد`);if(T.pb)parts.push(`${fa(T.pb)} زمان: ${pn} کلاس دیگری دارد`);if(T.pna)parts.push(`${fa(T.pna)} زمان: ${pn} در دسترس نیست`);
+    if(T.ok)parts.push(`${fa(T.ok)} زمان استاد و گروه آزاد بودند ولی قانون‌های دیگر (کلاس، هم‌زمانی گروه‌های موازی، قفل‌ها) اجازه ندادند`);
+    const top=Object.entries(blk).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([z])=>SM[z]).filter(Boolean).map(z=>`«${z.co.name}» ${gLabel(z)}`);
+    return `از ${fa(tot)} زمانِ ممکن — ${parts.join('؛ ')}${top.length?`. بیشترین مانع: ${top.join(' و ')}`:''}`};
+  un.forEach(x=>items.push({lvl:'hard',text:`«${title(x,V)}» ${gLabel(x)} جای‌گذاری نشده — چرا: ${whyUn(x)}.`,sids:[x.sid],meta:{k:'un',x}}));
   const rank={hard:0,soft:1,warn:2};items.sort((a,b)=>rank[a.lvl]-rank[b.lvl]);
   return{items,bad,soft,softDay,un,placed,total:placed+un.length,m,hard:items.filter(i=>i.lvl==='hard').length};
 }
@@ -681,6 +695,8 @@ function pSolve(){const{issues}=buildProblem();const nS=sessions().length;
      ${running&&running.exact?`<div id="exbox" class="exbox">${exStepsHTML(running)}</div>`:''}
      ${!running?`<label class="row" style="gap:8px;align-items:center;margin:10px 0 0;font-size:13px;color:var(--ink2);cursor:pointer"><input type="checkbox" data-act="virttog" ${S.settings.virtRooms!==false?'checked':''}><span>اول زمان و استاد؛ اگر کلاس کم آمد، جلسه به «کلاس کمبود» برود و آخر کار گزارش کمبود کلاس بیاید</span></label>`:''}
      ${!running&&S.settings.engine!=='fast'?`<div class="row" style="gap:8px;align-items:center;margin:10px 0 0;font-size:13px;color:var(--ink2)"><span>مهلت پله‌ی صفر</span><input type="number" min="1" max="120" value="${placeMin()}" data-ent="defs" data-f="placeMin" data-num style="width:70px"><span>دقیقه — بعد از آن با بهترین برنامه‌ی پیداشده به پله‌ی بعد می‌رود</span></div>`:''}
+     ${!running&&S.settings.engine!=='fast'?`<div class="row" style="gap:8px;align-items:center;margin:8px 0 0;font-size:13px;color:var(--ink2)"><span>سقف کل زمان</span><input type="number" min="5" max="240" value="${totMin()}" data-ent="defs" data-f="totalMin" data-num style="width:70px"><span>دقیقه — زمان بین پله‌ها تقسیم می‌شود و سر وقت، بهترین برنامه‌ی تا آن لحظه ذخیره می‌شود</span></div>`:''}
+     ${!running&&S.autosave?`<div class="skipbar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 0;padding:10px 12px"><span style="flex:1;min-width:200px">یک اجرای نیمه‌کاره ذخیره شده (بعد از پله‌ی «${esc(S.autosave.label||'')}»، ${new Date(S.autosave.ts).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})}). اگر اجرا قطع شد، از همین نسخه بسازید.</span><button class="btn pri" data-act="asrestore">ساختن نسخه از آن</button><button class="btn ghost" data-act="asdrop">حذف</button></div>`:''}
      ${typeof EX_WEBKIT!=='undefined'&&EX_WEBKIT&&!running&&S.settings.engine!=='fast'?`<div class="exwarn">در سافاری موتور پله‌ای و پیش‌نمایش‌ها اجرا نمی‌شوند و فقط جست‌وجوی ساده انجام می‌شود. برای بهترین نتیجه، همین فایل را با Chrome باز کنید.</div>`:''}
      ${running&&running.exact?'':`<div class="prog ${!running&&v?(v.ok===false?'bad':'done'):''}" id="prog"><i style="width:${running?(running.f*100).toFixed(1):(shownLog?100:0)}%"></i></div>
      <div class="runrow"><div class="logline" id="logline">${esc(running?(visLog().slice(-1)[0]||{}).text||'':shownLog?shownLog[shownLog.length-1].text:'آماده')}</div><span id="progt">${running?'':v&&v.el?secTxt(v.el):''}</span></div>`}
@@ -1103,7 +1119,7 @@ function generateExact(P,issues,errs){
   exPlan();const st={};EX_STAGES.forEach(s=>st[s.k]={state:'wait',text:'',p:0});
   running={exact:true,P,t0:performance.now(),f:0,log:[],shown:0,lastAt:0,finish:null,st,cur:'fast',best:null,heur:null,lastSol:null};lastLine='';
   logLine(`بررسی داده‌ها: ${errs.length?fa(errs.length)+' مشکل قطعی':'سالم'}${issues.length-errs.length?`، ${fa(issues.length-errs.length)} هشدار`:''}`,'done');
-  running.tick=setInterval(()=>{pace();exCreep();drawExact()},250);
+  running.tick=setInterval(()=>{pace();exCreep();drawExact();const R=running;if(R&&R.exact&&!R.finishing&&(performance.now()-R.t0)/1e3>=totMin()*60+30){R.timeup=true;closeModal(true);logLine(`سقف کل زمان (${fa(totMin())} دقیقه) تمام شد — بهترین چینشِ تا این لحظه نگه داشته شد`,'done');exFinish('enough')}},250);
   closeModal(true);render();
   // ---- stage 1: fast heuristic search
   exSet('fast',{state:'run'});
@@ -1130,12 +1146,13 @@ function exStart(P,H){
   exW.onerror=e=>{if(e&&e.preventDefault)e.preventDefault();if(running&&running.exact)exRescue('موتور دقیق در این مرورگر بالا نیامد'+(e&&e.message?' ('+e.message+')':''))};
   exW.onmessage=e=>{const{type}=e.data;let data=e.data.data;if(!running||!running.exact)return;const R=running;
     if(data&&typeof data.text==='string')data={...data,text:fa(data.text)};if(data&&typeof data.label==='string')data={...data,label:fa(data.label)};
-    if(type==='stage'){if(!R.st[data.stage])return;if(R.st[data.stage].state==='done'&&data.label){R.st[data.stage].state='wait'}exSet(data.stage,{state:'run',p:0,shown:0,best:null,bound:null,b0:null,chunk:0,text:data.label==='alt'?'راه دیگر: این قانون کمتر، به قیمت قانون قبلی':data.label==='again'?'دور دیگری برای جزئیات':''});if(page==='solve')render()}
+    if(type==='stage'){R.clean=data.label==='clean';if(R.clean)return;if(!R.st[data.stage])return;if(R.st[data.stage].state==='done'&&data.label){R.st[data.stage].state='wait'}exSet(data.stage,{state:'run',p:0,shown:0,best:null,bound:null,b0:null,chunk:0,text:data.label==='alt'?'راه دیگر: این قانون کمتر، به قیمت قانون قبلی':data.label==='again'?'دور دیگری برای جزئیات':''});if(page==='solve')render()}
     else if(type==='stageDone'){exSet(data.stage,{state:data.skip?'skip':'done',p:1,text:data.text,warn:!!data.warn});
+      if(R.lastSol&&!runTerm){S.autosave={ts:Date.now(),assign:R.lastSol.assign,profMap:R.lastSol.profMap,stage:data.stage,label:EX_NAMES[data.stage]||data.stage};save()}
       if(data.stage==='feas'&&!data.warn){exSet('diag',{state:'skip',text:'لازم نشد'});exSet('decide',{state:'skip',text:'لازم نشد'})}}
     else if(type==='substep'){const s=R.st[data.stage];s.sub=data.i;s.subT0=performance.now();s.text='در حال سنجش «'+data.label+'»'}
-    else if(type==='chunk'){const s=R.st[R.cur];if(s){if(data.n===1||s.tag!==data.tag){s.prT0=performance.now();if(data.n===1&&String(data.tag).startsWith('mix-'))s.mixI=(s.mixI==null?0:s.mixI+1);s.best=null;s.bound=null}s.tag=data.tag;s.chunk=data.n;s.tl=data.tl;s.budget=data.budget;s.chT0=performance.now()}}
-    else if(type==='progress'){const s=R.st[R.cur];if(s&&data.best!=null){s.best=data.best;s.bound=data.bound;s.b0??=data.best}}
+    else if(type==='chunk'){if(R.clean)return;const s=R.st[R.cur];if(s){if(data.n===1||s.tag!==data.tag){s.prT0=performance.now();if(data.n===1&&String(data.tag).startsWith('mix-'))s.mixI=(s.mixI==null?0:s.mixI+1);s.best=null;s.bound=null}s.tag=data.tag;s.chunk=data.n;s.tl=data.tl;s.budget=data.budget;s.chT0=performance.now()}}
+    else if(type==='progress'){if(R.clean)return;const s=R.st[R.cur];if(s&&data.best!=null){s.best=data.best;s.bound=data.bound;s.b0??=data.best}}
     else if(type==='log')logLine(data.text,data.kind==='run'?'run':'done',data.key);
     else if(type==='solution'){R.lastImpAt=performance.now();R.lastSol={assign:data.assign,profMap:data.profMap,relaxed:['sgap','pgap','sdays','pdays']};R.met=data.met}
     else if(type==='preview')exPreview(data);
@@ -1151,7 +1168,7 @@ function exStart(P,H){
       modal(`<div class="mh"><h3 style="font-size:18px">برنامه‌ی دقیق پیدا نشد</h3><button class="x" data-act="close">×</button></div><p>موتور دقیق در مهلت ${fa(placeMin())} دقیقه‌ی پله‌ی صفر هیچ برنامه‌ی بدون تداخلی پیدا نکرد. حالا جست‌وجوی سریع ادامه پیدا می‌کند و بهترین پیش‌نویسش ذخیره می‌شود؛ نقص‌هایش در صفحه‌ی خروجی فهرست می‌شود.</p>${conf.length?`<p class="hint" style="color:var(--ink2)">جلسه‌هایی که با قانون‌های قطعی جور نبودند (معمولاً علتِ گیر کردن همین‌هاست):</p><ul class="causes">${conf.slice(0,12).map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}<p class="hint">راه‌حل: مهلت پله‌ی صفر را بیشتر کنید، یا محدودیت‌های همین درس‌ها (روز و ساعت، کلاس ثابت، دسترسی استاد، نصف شدن گروه) را بازتر کنید.</p><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn pri" data-act="close">باشه</button></div>`,'620px');
       exRescue('موتور دقیق در مهلت پله‌ی صفر برنامه‌ی بدون تداخل پیدا نکرد')}
     else if(type==='error'){console.error('CPSAT',data&&data.code,data&&data.message);try{window.Classort&&Classort.reportError('ENGINE '+((data&&data.code)||'error'),(data&&data.message)||'',{engine:1})}catch(e){}R.exErr=(data&&data.message)||(data&&data.code)||'';if(data.code==='core'){logLine('حتی با انعطاف همه‌ی قوانین، چینش بدون تداخل وجود ندارد — بهترین نتیجه‌ی موجود نگه داشته شد','done');exFinish('error')}else exRescue('موتور دقیق با خطا متوقف شد'+(R.exErr&&!/^\w*@\[native code\]/.test(String(R.exErr))?': '+String(R.exErr).split('\n')[0].slice(0,140):''))}};
-  exW.postMessage({type:'run',assets:A,P,cfg:{importance:exImp(),locks:[],placeMax:placeMin()*60},H});
+  exW.postMessage({type:'run',assets:A,P,cfg:{importance:exImp(),locks:[],placeMax:placeMin()*60,totalMax:Math.max(240,totMin()*60-(performance.now()-running.t0)/1e3-30)},H});
 }
 function exDecide(opts){exSet('decide',{state:'run',p:.5});
   const card=(o,i)=>`<button class="exopt" data-act="exchoose" data-i="${i}"><b>${o.rules.map((r,j)=>`${esc(o.names[j])} — حداکثر <em>${fa(o.vals[r])}</em>${r==='sgap'||r==='pgap'?' بازه':r==='sdays'||r==='pdays'?' روز اضافه':''}`).join('<br>')}</b>
@@ -1163,6 +1180,11 @@ function exDecide(opts){exSet('decide',{state:'run',p:.5});
   running.decideOpts=opts}
 function exChoose(i){if(!exW)return;closeModal(true);const o=running.decideOpts[i];exSet('decide',{state:'done',p:1,text:'ادامه با: '+o.rules.map((r,j)=>`${o.names[j]} ${fa(o.vals[r])}`).join('، ')});exW.postMessage({type:'decision',choice:+i})}
 function exStopDecide(){if(!exW)return;closeModal(true);exW.postMessage({type:'decision',choice:null})}
+// an exact run cut off (phone locked, tab closed): rebuild a version from the last autosaved stage
+function asRestore(){const A=S.autosave;if(!A)return;const V={assign:A.assign,profMap:A.profMap,relaxed:[]};const a=analyze(V);
+  const n=S.versions.length?Math.max(...S.versions.map(v=>v.n||0))+1:1;const relaxed=['sgap','sdays','pdays','pgap'].filter(k=>(k==='sgap'?a.m.sgap:k==='pgap'?a.m.pgap:k==='sdays'?a.m.sdx:a.m.pdx)>0);
+  const Vn={id:uid(),n,name:'نسخه‌ی '+fa(n)+' — نیمه‌کاره',ts:A.ts,skipped:[],assign:A.assign,profMap:A.profMap,relaxed,sums:[],ok:a.hard===0,causes:[],seed:0,log:[],el:0,exact:{src:'exact',why:'autosave',proven:false,perfect:false,vals:{},stages:{}}};
+  delete S.autosave;S.versions.push(Vn);S.active=Vn.id;save();toast(`«${Vn.name}» ساخته شد.`);render()}
 // «همین کافی است»: keep the best timetable found so far
 function exEnough(){if(!running||!running.exact)return;logLine('متوقف شد به درخواست شما — بهترین چینشِ تا این لحظه نگه داشته شد','done');exFinish('enough')}
 function exFinish(why){const R=running;if(!R||!R.exact||R.finishing)return;R.finishing=true;
@@ -1176,14 +1198,14 @@ function exFinish(why){const R=running;if(!R||!R.exact||R.finishing)return;R.fin
   const a=analyze(V);const ok=a.hard===0;const el=performance.now()-R.t0;
   const n=S.versions.length?Math.max(...S.versions.map(v=>v.n||0))+1:1;
   const relaxed=['sgap','sdays','pdays','pgap'].filter(k=>(k==='sgap'?a.m.sgap:k==='pgap'?a.m.pgap:k==='sdays'?a.m.sdx:a.m.pdx)>0);
-  const label=why==='fallback'?'بدون موتور دقیق (جست‌وجوی کامل)':proof&&proof.proven&&why==='done'?(proof.perfect?'بی‌نقص — همه‌ی قوانین برقرار است':'بهترین ممکن — ثابت‌شده'):why==='enough'?'متوقف به درخواست شما':why==='approved'?'تأییدشده در پیش‌نمایش':'';
+  const label=why==='fallback'?'بدون موتور دقیق (جست‌وجوی کامل)':proof&&proof.proven&&why==='done'?(proof.perfect?'بی‌نقص — همه‌ی قوانین برقرار است':'بهترین ممکن — ثابت‌شده'):why==='enough'?(R.timeup?'سقف کل زمان تمام شد — بهترین چینشِ تا آن لحظه':'متوقف به درخواست شما'):why==='approved'?'تأییدشده در پیش‌نمایش':'';
   logLine(`تمام شد در ${secTxt(el)}${label?' — '+label:''}`,'done');
   Object.values(R.st).forEach(s=>{if(s.state==='run'||s.state==='wait'){s.state=s.state==='run'?'cut':'skip'}});drawExact();
   setTimeout(()=>{
     const Vn={id:uid(),n,name:'نسخه‌ی '+fa(n)+(runTerm?` — ${runTerm} دوباره`:''),ts:Date.now(),skipped:runSkipped.slice(),assign:V.assign,profMap:V.profMap,relaxed,sums:[],ok,causes:[],seed:0,log:R.log.map(l=>({...l,state:'done'})),el,
       exact:{src,why,proven:!!(proof&&proof.proven&&why==='done'),perfect:!!(proof&&proof.perfect),vals:proof?proof.vals:{},stages:Object.fromEntries(Object.entries(R.st).map(([k,s])=>[k,{state:s.state,text:s.text}]))}};
     if(why==='approved'){Vn.final=true;Vn.ok=true}
-    running=null;S.versions.push(Vn);S.active=Vn.id;lastMove=null;save();pvNotify(false);
+    running=null;delete S.autosave;S.versions.push(Vn);S.active=Vn.id;lastMove=null;save();pvNotify(false);
     toast(Vn.exact.proven?(Vn.exact.perfect?'چینش بی‌نقص — همه‌ی قوانین برقرار است.':'بهترین چینش ممکن — ثابت‌شده.'):ok?'برنامه آماده شد.':'پیش‌نویس ناقص ذخیره شد.');if(why==='approved'){toast(`«${Vn.name}» نهایی شد`);go('output')}else render()},why==='fallback'?300:900)}
 // smooth, stage-local progress: every stage fills its own bar; long proofs creep, never freeze
 function exCreep(){const R=running;if(!R||!R.exact)return;const s=R.st[R.cur];if(!s||s.state!=='run')return;const now=performance.now(),el=(now-(s.t0||now))/1000;
@@ -1322,7 +1344,7 @@ function printBy(by){const v=activeV();if(!v)return;const an=analyze(v),L=OV.mod
     if(sessions().some(x=>x.c.id===c.id&&v.assign[x.sid]&&v.assign[x.sid].d===d))pages.push({html:viewHTML(v,an,'all',{d,c:c.id},true)})}));
   if(!pages.length){toast('چیزی برای چاپ نیست');return}printPages(pages)}
 
-const BUILD='۱۴۰۵/۰۹/۲۷ — نسخه‌ی ۵۲';
+const BUILD='۱۴۰۵/۰۹/۳۰ — نسخه‌ی ۵۳';
 
 // ================= events =================
 document.addEventListener('click',ev=>{
@@ -1369,6 +1391,8 @@ document.addEventListener('click',ev=>{
     cmove(){const i=+t.dataset.i,j=i+ +t.dataset.dir;if(j<0||j>=S.cohorts.length)return false;const[c]=S.cohorts.splice(i,1);S.cohorts.splice(j,0,c)},
     clvl(){cohLvl=t.dataset.f;render();return false},
     virttog(){st.virtRooms=st.virtRooms===false},
+    asrestore(){asRestore();return false},
+    asdrop(){delete S.autosave},
     pmusttog(){const p=profById(t.dataset.id);if(!p)return false;p.must=!p.must;if(!p.must)p.minK=0},
     cohday(){const c=S.cohorts.find(z=>z.id===t.dataset.id);if(!c)return false;const d=+t.dataset.d;c.days=c.days||[];c.days.includes(d)?c.days.splice(c.days.indexOf(d),1):c.days.push(d);c.days.sort((a,b)=>a-b)},
     addgrp(){const c=C();c.groups.push({id:uid(),name:fa(c.groups.length+1),size:num(st.defs?.gSize)||50})},
@@ -1667,6 +1691,7 @@ const HELP=[
  ['محدودیت‌های درس','در «تنظیمات بیشتر» هر درس می‌توانید روزهای مجاز، زودترین شروع، دیرترین پایان و یک کلاس ثابت تعیین کنید. برنامه فقط در همین چارچوب می‌چیند؛ اگر چارچوب جایی باقی نگذارد، قبل از اجرا هشدار قطعی می‌دهد. این محدودیت‌ها در اکسل هم می‌آیند: ستون‌های «روزهای مجاز درس»، «زودترین شروع»، «دیرترین پایان» و «کلاس ثابت» در شیت دروس. ساعت هر جلسه هم از واحدها ساخته می‌شود: نظری n واحد = n ساعت و عملی n واحد = ۲n ساعت در هفته؛ با عوض کردن واحد یا «جلسه در هفته»، «H هر جلسه» خودش به‌روز می‌شود، و اگر کل ساعت بر تعداد جلسه بخش‌پذیر نباشد هشدار می‌دهد.'],
  ['قفل‌ها','در پایین هر ورودی، «قفل‌ها» را باز کنید. قفل زمان یک جلسه‌ی یک گروه را به روز و ساعت مشخص می‌بندد (در درس عملی دوکلاسه، فقط همان کلاس). در قفل زمان می‌توانید استاد را هم انتخاب کنید (پیش‌فرض «هر استاد»)؛ در درس عملیِ نصف‌شده، نیمه را هم انتخاب کنید (اگر «هر دو نیمه» باشد، استاد برای نیمه‌ی ۱ قفل می‌شود). قفل کلاس یک درس (یا یکی از استادهایش) را همیشه در یک کلاس می‌نشاند. قفل استاد یعنی «این استاد این درس را فقط این روز و این ساعت می‌گوید»: گروه را برنامه انتخاب می‌کند، استاد حتماً حداقل یک گروه از این درس را می‌گیرد و همه‌ی جلسه‌هایش از این درس فقط در زمان‌های قفل شروع می‌شوند؛ برای چند زمان (مثلاً درس دوجلسه‌ای) چند ردیف بزنید. استاد باید در فهرست استادهای آن درس باشد. اگر قفلی ناممکن باشد (مثلاً استادِ قفل‌شده در آن ساعت در دسترس نیست، یا روز قفل فعال نیست)، برنامه اصلاً شروع نمی‌شود و فهرست قفل‌های ناممکن را نشان می‌دهد تا اصلاحشان کنید. در پنجره‌ی پیش‌نمایش با زدن روی هر کلاس، و در جدول خروجی با کلید «قفل زمان و استاد»، زمان و استاد فعلی آن جلسه با هم قفل می‌شوند؛ این قفل‌ها بعد از پایان کار هم می‌مانند. در قفل زمان و قفل استاد می‌توانید ساعت را «— هر ساعت —» بگذارید تا فقط روز قفل شود و ساعت را برنامه انتخاب کند. اگر هنگام «تولید برنامه» قانونی ناممکن باشد (قفل، روزهای مجاز، سقف کل کد، الگوی دسترسی، درسی که هیچ استادی ندارد، یا درسی که هیچ زمان و کلاس مناسبی برایش نمی‌ماند)، پنجره‌ای فهرستشان را نشان می‌دهد با دو دکمه: «اصلاح می‌کنم» یا «بدون این‌ها بساز». در حالت دوم برنامه فقط همان قانون‌ها را در این اجرا کنار می‌گذارد، بقیه را رعایت می‌کند و بالای صفحه‌ی خروجی، زیر عنوان «… قانون انجام نشد چون ناممکن بود»، فهرستشان را با نسخه نگه می‌دارد. چیزی از داده‌ها پاک نمی‌شود.'],
  ['تولید برنامه','دکمه‌ی تولید را بزنید. اول یک «جست‌وجوی سریع» (حداکثر یک دقیقه) نقطه‌ی شروع می‌سازد. اگر داده خیلی فشرده باشد و نقطه‌ی شروع تداخل داشته باشد، «پله‌ی صفر» اول برای هر جلسه یک جای بی‌تداخل پیدا می‌کند (روی داده‌ی خیلی فشرده ممکن است ده تا بیست دقیقه طول بکشد؛ عدد «جلسه‌ی بی‌جا» کم‌کم پایین می‌آید). اگر در آخر یکی دو جلسه بی‌جا بماند، در سینی می‌رود تا دستی بچینید. بعد موتور پله‌پله جلو می‌رود: یک پله برای هر قانون به ترتیب تنظیمات و در آخر «جزئیات» (اولویت استاد، موازی بودن، کلاس جایگزین). در هر پله، کلاس‌های چند گروه یا چند استاد یا یک روز آزاد می‌شوند و بقیه ثابت می‌مانند تا آن بخش بهتر چیده شود. وقتی پله‌ای دیگر بهتر نشود، پله‌ی بعد شروع می‌شود. «رد شدن از این پله» در کارت همان پله، بعد از دور فعلی می‌رود پله‌ی بعد. «همین کافی است» بهترین چینشِ تا آن لحظه را نگه می‌دارد. «مهلت پله‌ی صفر» (پیش‌فرض ۲۰ دقیقه، زیر دکمه‌ی تولید برنامه) سقف زمانِ پله‌ی صفر است: بعد از آن موتور با بهترین برنامه‌ی بدون تداخلی که پیدا کرده به پله‌ی ۱ می‌رود. اگر تا آن موقع هیچ برنامه‌ی بدون تداخلی پیدا نشده باشد، پنجره‌ی «برنامه‌ی دقیق پیدا نشد» علت را می‌گوید و جلسه‌هایی را که با قانون‌های قطعی جور نبودند فهرست می‌کند. اگر برنامه‌ی جست‌وجوی سریع با قانون‌های قطعی جور نباشد، موتور فقط همان جلسه‌ها را کنار می‌گذارد (و در لاگ می‌نویسد کدام‌ها)، و اگر لازم شد از حالت خالی شروع می‌کند. «اول زمان و استاد؛ اگر کلاس کم آمد…» (زیر دکمه‌ی تولید برنامه، پیش‌فرض روشن): وقتی کلاس واقعیِ آزاد نیست، جلسه به‌جای جا نیفتادن به یک «کلاس کمبود» (مثلاً «کمبود — نظری ۲») می‌رود. موتور تا جای ممکن کلاس واقعی می‌دهد (در موتور دقیق یک پله‌ی آخرِ جدا). در صفحه‌ی خروجی نوار «کمبود کلاس» می‌گوید از هر نوع چند کلاسِ هم‌زمان و در چه روز و ساعتی کم است، و اکسل خروجی شیت «کمبود کلاس» دارد برای نامه‌ی درخواست کلاس.'],
+ ['سقف زمان، ذخیره‌ی خودکار و «چرا جا نشد»','«سقف کل زمان» (زیر دکمه‌ی تولید، پیش‌فرض ۶۰ دقیقه): موتور دقیق زمان باقی‌مانده را بین پله‌ها تقسیم می‌کند و سر وقت، بهترین برنامه‌ی تا آن لحظه را به‌عنوان نسخه ذخیره می‌کند؛ دیگر بی‌پایان نمی‌ماند. بعد از هر پله، بهترین برنامه خودکار کنار گذاشته می‌شود؛ اگر اجرا قطع شد (مثلاً گوشی قفل شد یا صفحه بسته شد)، در صفحه‌ی تولید نوار «یک اجرای نیمه‌کاره ذخیره شده» می‌آید و با «ساختن نسخه از آن» چیزی از دست نمی‌رود. بعد از هر پله، موتور تا یک دقیقه «کلاس کمبود»ها را جمع می‌کند بی‌آنکه نتیجه‌ی آن پله بدتر شود، تا گزارش کمبود فقط کمبود واقعی را نشان دهد. برای هر جلسه‌ی جانیفتاده، در فهرست ایرادها علتش آمده: از چند زمانِ ممکن، چندتا را همین گروه پر کرده، چندتا استاد کلاس دیگری داشته یا در دسترس نبوده، و کدام درس‌ها بیشترین مانع بوده‌اند. نکته: روی گوشی، اگر صفحه قفل شود یا برنامه به پس‌زمینه برود، مرورگر موتور را متوقف می‌کند؛ برای اجرای کامل صفحه را باز نگه دارید یا روی کامپیوتر اجرا کنید.'],
  ['پیش‌نویس ناقص','اگر نسخه‌ای نقص قطعی (مثل تداخل) داشته باشد، بالای خروجی برچسب «پیش‌نویس ناقص» می‌گیرد. اگر با جابه‌جا کردن بلوک‌ها نقص قطعی را برطرف کنید، نوار سبز می‌شود و دکمه‌ی «نهایی کن» می‌آید؛ اگر هنوز نقص ملایم (مثل پرت) مانده باشد، قبل از نهایی کردن خلاصه‌اش را می‌بینید. نسخه‌ی نهایی در جدول نسخه‌ها و بالای خروجی برچسب «نهایی» دارد.'],
  ['پیش‌نمایش و تأیید','هر وقت برنامه‌ی کاملی آماده شود و بعد هر بار که محسوس بهتر شود (یک گروه کمتر از سقف روز رد شود، یا پرت‌ها دست‌کم ۱۰٪ یا ۲ بازه کم شود؛ حداکثر هر یک دقیقه یک‌بار)، پنجره‌ی تمام‌صفحه‌ی پیش‌نمایش باز می‌شود: نمای کلان، یک تب برای هر گروه، خلاصه‌ی عددی با تغییر نسبت به پیش‌نمایش قبلی، و کلاس‌های جابه‌جاشده با حاشیه‌ی نارنجی. «همین نهایی است» آن را نسخه‌ی نهایی می‌کند و به خروجی می‌رود؛ «بهترش کن» ادامه می‌دهد؛ «ذخیره‌ی پیش‌نویس» یک نسخه‌ی کمکی می‌سازد و پنجره باز می‌ماند. اگر ۵ دقیقه بهبود محسوسی پیدا نشود، پیش‌نمایشی با پیام «احتمالاً همین بهترین است» می‌آید. اگر در تب دیگری باشید، عنوان تب عوض می‌شود و صدای کوتاهی پخش می‌شود.'],,
  ['اعلام هزینه','دو جا قبل از ادامه می‌پرسد: وقتی قانونی به صفر نمی‌رسد («کمتر از ۸ ممکن نیست» یعنی ثابت شده؛ «بهترین پیداشده» یعنی ثابت نشده)، و وقتی بهتر شدن یک قانون قانون دیگری را بدتر می‌کند. «قبول، ادامه» با همان ادامه می‌دهد. «راه دیگری امتحان کن» در حالت اول کمی از قانون قبلی کوتاه می‌آید تا این عدد پایین بیاید و نتیجه را دوباره نشان می‌دهد؛ در حالت دوم دنبال راهی می‌گردد که هیچ قانونی بدتر نشود.'],,
