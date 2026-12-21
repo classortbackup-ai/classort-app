@@ -182,6 +182,8 @@ table.t td.act{width:40px;text-align:center}
 .pattabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.pattabs button{border:0;border-radius:999px;padding:7px 14px;background:var(--field);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}.pattabs button.on{background:var(--acc);color:#fff}.pattabs button small{opacity:.8;font-weight:500;margin-inline-start:4px}.pattabs button.add{background:none;border:1px dashed var(--line2);color:var(--acc)}
 .patbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:0 0 12px}.patsum{margin:10px 0;padding:8px 12px;border-radius:12px;background:var(--acc-t);color:var(--ink);font-size:13px}
 .cohsort .csl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.cohsort .csl li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--field);cursor:grab}.cohsort .csl li.drag{opacity:.4}.cohsort .csl li.over{box-shadow:0 0 0 2px var(--acc) inset}.cohsort .grip{color:var(--mute);font-size:18px}
+.mustbar{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:0 0 14px;padding:10px 14px;border-radius:14px;background:var(--card,#fff);border:1px solid var(--line,#e5e7eb)}.mustbar>b{font-size:13px;margin-inline-end:6px}.mustbar small{font-weight:400;color:var(--ink2)}.mtag{font-size:12px;padding:4px 10px;border-radius:999px;background:#e8f5ee;color:#1d6b45}.mtag.bad{background:#fde8e8;color:#a32020}.mtag b{margin-inline-start:4px}
+td.mustc{white-space:nowrap;min-width:190px}td.mustc .step{margin-inline-start:6px;vertical-align:middle}td.mustc .step input{width:40px!important;min-width:0!important}td.mustc label{display:inline-flex;gap:4px;align-items:center;font-size:12px;cursor:pointer}td.mustc input[type=number]{width:64px;margin-inline-start:6px}
 .skipbar{margin:0 0 14px;padding:12px 16px;border-radius:16px;background:var(--warn-bg,#fff4e0);color:var(--ink)}.skipbar summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}.skipbar summary span{font-size:13px;color:var(--ink2)}.skipbar ul{margin:8px 0 0;padding-inline-start:20px;font-size:13px;line-height:1.9}
 .cdays{display:flex;flex-wrap:wrap;gap:4px}.cdays .chip{cursor:pointer;padding:4px 10px;font-size:12px}
 .coh-b{padding:16px 24px 20px}
@@ -941,12 +943,12 @@ html,body{overflow-x:clip}
 <meta name="theme-color" content="#032B43">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preload" href="fonts/Vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
-<script>window.CLASSORT_ENGINE={worker:"cpsat/worker.js?v=48",assets:{
+<script>window.CLASSORT_ENGINE={worker:"cpsat/worker.js?v=50",assets:{
   jspi:{url:"cpsat-jspi",wasmUrl:new URL("cpsat/cp_sat_runtime.wasm",location.href).href},
   asyncify:{url:"cpsat-asyncify",wasmUrl:new URL("cpsat/cp_sat_runtime_asyncify.wasm",location.href).href}}};</script>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=48"></script>
-<script src="classort-auth.js?v=48"></script>
+<script src="config.js?v=50"></script>
+<script src="classort-auth.js?v=50"></script>
 </head>
 <body>
 <div class="app">
@@ -1021,9 +1023,12 @@ function CORE(){
     const limEx=p=>{const L=P.profs[p].lim;if(!L||!L.length)return 0;let x=0;for(const[n,mks]of L){let g=0;for(const mk of mks)if((secsOfMk.get(mk)||[]).some(k=>PF[k]===p))g++;if(g>n)x+=g-n}return x};
     const kOf=p=>{let n=0;for(let k=0;k<K.length;k++)if(PF[k]===p)n++;return n};
     const kEx=p=>{const m=P.profs[p].maxK;return m>0?Math.max(0,kOf(p)-m):0};
+    const nEl=P.profs.map((q,p)=>K.filter(k=>k.elig.some(e=>e[0]===p)).length);
+    const mnEx=p=>{const q=P.profs[p];return q.must&&q.minK>0?Math.max(0,q.minK-kOf(p)):0};
+    const msEx=p=>{const q=P.profs[p];if(!q.must||q.minK>0)return 0;const cap=q.maxK>0?Math.min(q.maxK,nEl[p]):nEl[p];return Math.max(0,cap-kOf(p))};
     const patPen=p=>PT[p]?PT[p][PK[p]].pri-1:0;
     const divEx=p=>{let n=0;for(let mk=0;mk<NK;mk++)if(cnt[mk*NP+p]>0)n++;return n>1?n-1:0};
-    const pCost=p=>{const q=P.profs[p],c=comp(pO[p],q.max,q.maxH,pNA[p]);return W.ov*(c[0]+c[4]+c[5]+limEx(p)+kEx(p))+W.pgap*c[1]+W.pdays*c[2]+W.pday*c[3]+(W.ppat||2)*patPen(p)+(W.pdiv||0)*divEx(p)};
+    const pCost=p=>{const q=P.profs[p],c=comp(pO[p],q.max,q.maxH,pNA[p]);return W.ov*(c[0]+c[4]+c[5]+limEx(p)+kEx(p)+mnEx(p))+(W.pmust||0)*msEx(p)+W.pgap*c[1]+W.pdays*c[2]+W.pday*c[3]+(W.ppat||2)*patPen(p)+(W.pdiv||0)*divEx(p)};
     const gCost=g=>{const c=comp(gO[g],P.groups[g].max,0,null);return W.ov*c[0]+W.sgap*c[1]+W.sdays*c[2]+W.sday*c[3]};
     const rCost=r=>{const a=rO[r];let ov=0;for(let c=0;c<N;c++)if(a[c]>1)ov+=a[c]-1;return W.ov*ov};
     const priOf=k=>{const p=PF[k];if(p<0)return 6;for(const e of K[k].elig)if(e[0]===p)return e[1];return 6};
@@ -1152,7 +1157,7 @@ function CORE(){
     }
     (setPK(bK),load(bT,bR,bP));
     const c={ov:0,sgap:0,sdays:0,pgap:0,pdays:0,fb:0,par:0,adj:0,hx:0,na:0,nop:0,pri:0};
-    for(let p=0;p<NP;p++){const q=P.profs[p],x=comp(pO[p],q.max,q.maxH,pNA[p]);c.ov+=x[0]+limEx(p)+kEx(p);c.pgap+=x[1];c.pdays+=x[2];c.hx+=x[4];c.na+=x[5]}
+    for(let p=0;p<NP;p++){const q=P.profs[p],x=comp(pO[p],q.max,q.maxH,pNA[p]);c.ov+=x[0]+limEx(p)+kEx(p)+mnEx(p);c.pgap+=x[1];c.pdays+=x[2];c.hx+=x[4];c.na+=x[5]}
     for(let g=0;g<NG;g++){const x=comp(gO[g],P.groups[g].max,0,null);c.ov+=x[0];c.sgap+=x[1];c.sdays+=x[2]}
     for(let r=0;r<rO.length;r++){const a=rO[r];for(let x=0;x<N;x++)if(a[x]>1)c.ov+=a[x]-1}
     for(let k=0;k<K.length;k++){const[dup,adj,,rule]=kParts(k);c.ov+=dup;if(rule==='gap1')c.ov+=adj;else c.adj+=adj;if(PF[k]<0)c.nop++;else c.pri+=priOf(k)-1}
@@ -1170,7 +1175,7 @@ function CORE(){
     const RN={pgap:'پرت زمانی استاد',pdays:'سقف روز استاد',sdays:'سقف روز دانشجو'};
     let res=null;const sums=[];const t0=performance.now();
     const mkW=rl=>{const soft=10;return{ov:1000,sgap:rl.includes('sgap')?soft:1000,sdays:rl.includes('sdays')?soft:1000,pgap:rl.includes('pgap')?soft:1000,pdays:rl.includes('pdays')?soft:1000,
-        pday:0.4,sday:0.2,fb:3,par:6,adj:4,room:1,pri:3,ppat:rl.includes('ppat')?2:8,pdiv:rl.includes('pdiv')?0.5:4,T0:60}};
+        pday:0.4,sday:0.2,fb:3,par:6,adj:4,room:1,pri:3,ppat:rl.includes('ppat')?2:8,pdiv:rl.includes('pdiv')?0.5:4,pmust:rl.includes('pmust')?4:20,T0:60}};
     const okOf=(c,rl)=>c.ov===0&&(rl.includes('sgap')||c.sgap===0)&&(rl.includes('sdays')||c.sdays===0)&&(rl.includes('pgap')||c.pgap===0)&&(rl.includes('pdays')||c.pdays===0);
     const hardOf=(c,rl)=>c.ov+(rl.includes('sgap')?0:c.sgap)+(rl.includes('sdays')?0:c.sdays)+(rl.includes('pgap')?0:c.pgap)+(rl.includes('pdays')?0:c.pdays);
     const L=(t,x)=>post({type:'log',t,x});
@@ -1210,6 +1215,6 @@ function CORE(){
 </script>
 
 
-<script src="app.js?v=48"></script>
+<script src="app.js?v=50"></script>
 </body>
 </html>
