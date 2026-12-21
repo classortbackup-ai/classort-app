@@ -184,6 +184,7 @@ table.t td.act{width:40px;text-align:center}
 .cohsort .csl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.cohsort .csl li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--field);cursor:grab}.cohsort .csl li.drag{opacity:.4}.cohsort .csl li.over{box-shadow:0 0 0 2px var(--acc) inset}.cohsort .grip{color:var(--mute);font-size:18px}
 .mustbar{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:0 0 14px;padding:10px 14px;border-radius:14px;background:var(--card,#fff);border:1px solid var(--line,#e5e7eb)}.mustbar>b{font-size:13px;margin-inline-end:6px}.mustbar small{font-weight:400;color:var(--ink2)}.mtag{font-size:12px;padding:4px 10px;border-radius:999px;background:#e8f5ee;color:#1d6b45}.mtag.bad{background:#fde8e8;color:#a32020}.mtag b{margin-inline-start:4px}
 td.mustc{white-space:nowrap;min-width:190px}td.mustc .step{margin-inline-start:6px;vertical-align:middle}td.mustc .step input{width:40px!important;min-width:0!important}td.mustc label{display:inline-flex;gap:4px;align-items:center;font-size:12px;cursor:pointer}td.mustc input[type=number]{width:64px;margin-inline-start:6px}
+.shortbar{background:#fdecec}
 .skipbar{margin:0 0 14px;padding:12px 16px;border-radius:16px;background:var(--warn-bg,#fff4e0);color:var(--ink)}.skipbar summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}.skipbar summary span{font-size:13px;color:var(--ink2)}.skipbar ul{margin:8px 0 0;padding-inline-start:20px;font-size:13px;line-height:1.9}
 .cdays{display:flex;flex-wrap:wrap;gap:4px}.cdays .chip{cursor:pointer;padding:4px 10px;font-size:12px}
 .coh-b{padding:16px 24px 20px}
@@ -943,12 +944,12 @@ html,body{overflow-x:clip}
 <meta name="theme-color" content="#032B43">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preload" href="fonts/Vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
-<script>window.CLASSORT_ENGINE={worker:"cpsat/worker.js?v=51",assets:{
+<script>window.CLASSORT_ENGINE={worker:"cpsat/worker.js?v=52",assets:{
   jspi:{url:"cpsat-jspi",wasmUrl:new URL("cpsat/cp_sat_runtime.wasm",location.href).href},
   asyncify:{url:"cpsat-asyncify",wasmUrl:new URL("cpsat/cp_sat_runtime_asyncify.wasm",location.href).href}}};</script>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=51"></script>
-<script src="classort-auth.js?v=51"></script>
+<script src="config.js?v=52"></script>
+<script src="classort-auth.js?v=52"></script>
 </head>
 <body>
 <div class="app">
@@ -1030,7 +1031,8 @@ function CORE(){
     const divEx=p=>{let n=0;for(let mk=0;mk<NK;mk++)if(cnt[mk*NP+p]>0)n++;return n>1?n-1:0};
     const pCost=p=>{const q=P.profs[p],c=comp(pO[p],q.max,q.maxH,pNA[p]);return W.ov*(c[0]+c[4]+c[5]+limEx(p)+kEx(p)+mnEx(p))+(W.pmust||0)*msEx(p)+W.pgap*c[1]+W.pdays*c[2]+W.pday*c[3]+(W.ppat||2)*patPen(p)+(W.pdiv||0)*divEx(p)};
     const gCost=g=>{const c=comp(gO[g],P.groups[g].max,0,null);return W.ov*c[0]+W.sgap*c[1]+W.sdays*c[2]+W.sday*c[3]};
-    const rCost=r=>{const a=rO[r];let ov=0;for(let c=0;c<N;c++)if(a[c]>1)ov+=a[c]-1;return W.ov*ov};
+    const VS=new Set(P.virt||[]);
+    const rCost=r=>{const a=rO[r];let ov=0,us=0;for(let c=0;c<N;c++){if(a[c]>1)ov+=a[c]-1;if(a[c]>0)us++}return W.ov*ov+(VS.has(r)?(W.virt||8)*us:0)};
     const priOf=k=>{const p=PF[k];if(p<0)return 6;for(const e of K[k].elig)if(e[0]===p)return e[1];return 6};
     function kParts(k){const rule=K[k].rule;let m=0,dup=0,adj=0;const ds=[],rs=new Set();
       for(const i of secSes[k]){if(T[i]<0)continue;const d=S[i].dom[T[i]][0];if(m&(1<<d))dup++;m|=1<<d;ds.push(P.days[d]);if(RM[i]>=0)rs.add(RM[i])}
@@ -1215,6 +1217,6 @@ function CORE(){
 </script>
 
 
-<script src="app.js?v=51"></script>
+<script src="app.js?v=52"></script>
 </body>
 </html>

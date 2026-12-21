@@ -90,7 +90,7 @@ function migrate(o){if(o&&o.settings&&Array.isArray(o.settings.days))o.settings.
   const st=o.settings;if(!st.relax.includes('sgap'))st.relax.push('sgap');if(!st.relax.includes('ppat'))st.relax.push('ppat');if(!st.relax.includes('pdiv'))st.relax.unshift('pdiv');if(!st.relax.includes('pmust'))st.relax.push('pmust');
   // ladder engine (Nov 2026): default order — student day cap, student gaps, professor gaps, professor days
   if(!st.ladder1){st.relax=['pdiv','pdays','pgap','sgap','sdays','ppat','pmust'];st.hard=[];st.ladder1=1}if(!Array.isArray(st.hard))st.hard=['sgap'];
-  if(!st.maxMin)st.maxMin=10;if(!st.defs)st.defs={pDays:0,pH:0,gSize:50};
+  if(!st.maxMin)st.maxMin=10;if(st.virtRooms===undefined)st.virtRooms=true;if(!st.defs)st.defs={pDays:0,pH:0,gSize:50};
   o.v=5;return o}
 let S=defState();
 try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.settings)S=migrate(o)}}catch(e){}
@@ -105,7 +105,9 @@ const days=()=>[...S.settings.days].sort((a,b)=>a-b);
 const slots=()=>S.settings.slots;
 const brks=()=>slots().map(x=>!!x.brk);
 const slotLbl=i=>slots()[i]?fa(slots()[i].start):'?';
-const roomById=id=>S.rooms.find(r=>r.id===id);
+// «کلاس کمبود»: virtual rooms used when no real room is free (ids like v:نظری:3) — reported as a shortage
+const vRoom=id=>{const[,t,k]=String(id).split(':');return{id,name:'کمبود — '+t+' '+fa(k),type:t,cap:9999,na:[],virt:true}};
+const roomById=id=>S.rooms.find(r=>r.id===id)||(typeof id==='string'&&id.startsWith('v:')?vRoom(id):undefined);
 const profById=id=>S.profs.find(p=>p.id===id);
 const activeV=()=>S.versions.find(v=>v.id===S.active)||null;
 const facList=()=>(S.settings.faculties||[]);
@@ -162,6 +164,7 @@ function buildProblem0(){
   const ds=days(),D=ds.length,Sn=slots().length,brk=brks(),N=D*Sn;
   const pIdx={},rIdx={};S.profs.forEach((p,i)=>pIdx[p.id]=i);S.rooms.forEach((r,i)=>rIdx[r.id]=i);
   const rNA=S.rooms.map(r=>new Set(r.na||[]));
+  const VR={},vIds=[],vIdx=[];if(S.settings.virtRooms!==false){const cnt={};sessions().forEach(x=>{cnt[x.type]=(cnt[x.type]||0)+1});let i0=S.rooms.length;for(const[t,n]of Object.entries(cnt)){VR[t]=[];for(let k=1;k<=Math.min(n,40);k++){const id='v:'+t+':'+k;rIdx[id]=i0;rNA.push(new Set());VR[t].push(i0);vIds.push(id);vIdx.push(i0);i0++}}}
   const groups=[],gIdx={},ckIdx={},secs=[],secIdx={},keys=[],keyIdx={},bunMap={},issues=[],sess=[];
   S.cohorts.forEach(c=>c.groups.forEach(g=>{gIdx[c.id+':'+g.id]=groups.length;groups.push({max:num(c.maxDays)})}));
   const NP=S.profs.length,nameList=allCourseNames();nameList.forEach((n,i)=>keyIdx[n]=i);
@@ -189,8 +192,9 @@ function buildProblem0(){
       else if(!capOk.length){const mx=Math.max(...ofType.map(i=>num(S.rooms[i].cap)));issues.push({lvl:'warn',text:`${lbl}: هر بخش ${fa(x.size)} نفر است ولی بزرگ‌ترین کلاس مناسب ${fa(mx)} نفر جا دارد.`})}
       else if(!prim.length&&fb.length)issues.push({lvl:'warn',text:`${lbl}: کلاس ${x.type} ندارید؛ در ${[...new Set(fb.map(i=>S.rooms[i].type))].join('، ')} برگزار می‌شود.`})}
     const dom=[];
-    if(cand.length)for(let di=0;di<D;di++)for(let s=0;s<Sn;s++){const cells=cellsOf(s,x.h,brk);if(!cells)continue;
-      const rs=cand.filter(r=>{for(const c of cells)if(rNA[r].has(ds[di]+'-'+c))return false;return true});if(rs.length)dom.push([di,s,rs,cells])}
+    const candV=VR[x.type]?cand.concat(VR[x.type]):cand;
+    if(candV.length)for(let di=0;di<D;di++)for(let s=0;s<Sn;s++){const cells=cellsOf(s,x.h,brk);if(!cells)continue;
+      const rs=candV.filter(r=>{for(const c of cells)if(rNA[r].has(ds[di]+'-'+c))return false;return true});if(rs.length)dom.push([di,s,rs,cells])}
     let fdom=dom;const co=x.co;
     {const cd=(co.days||[]).filter(d=>ds.includes(d)),fr=co.from!==''&&co.from!=null?num(co.from):null,to=co.to!==''&&co.to!=null?num(co.to):null,cr=co.room&&co.room in rIdx?rIdx[co.room]:-1;
      if(cd.length||fr!=null||to!=null||cr>=0){const before=fdom.length;
@@ -260,7 +264,7 @@ function buildProblem0(){
   const usable=brk.filter(b=>!b).length;
   S.cohorts.forEach((c,ci)=>{const mx=num(c.maxDays),cap=(mx>0?Math.min(mx,D):D)*usable;if(cLoad[ci]>cap)issues.push({lvl:'err',text:`${c.name}: هر گروه ${fa(cLoad[ci])}H درس دارد ولی در ${fa(mx||D)} روز فقط ${fa(cap)}H جا هست.`})});
   return{P:{D,Sn,brk,days:ds,sess,secs,bundles,nCK:Object.keys(ckIdx).length,nKeys:Math.max(1,nameList.length),maxCap:[...maxCap],
-    profs:profsP,profIds:S.profs.map(p=>p.id),plMust,groups,rooms:S.rooms.length,roomIds:S.rooms.map(r=>r.id)},issues};
+    profs:profsP,profIds:S.profs.map(p=>p.id),plMust,groups,rooms:S.rooms.length+vIds.length,roomIds:[...S.rooms.map(r=>r.id),...vIds],virt:vIdx},issues};
 }
 
 // ================= analysis of an assignment (display + manual edits) =================
@@ -675,6 +679,7 @@ function pSolve(){const{issues}=buildProblem();const nS=sessions().length;
   `<div class="card runcard"><div class="solve-top"><h3 style="font-size:18px;margin:0">${fa(nS)} جلسه، ${fa(S.rooms.length)} کلاس، ${fa(S.profs.length)} استاد</h3>
      ${running&&running.exact?`<button class="btn exenough" data-act="exenough">همین کافی است</button>`:`<button class="btn pri big" id="gen" data-act="gen" ${nS&&!running?'':'disabled'}>${running?'در حال کار…':S.versions.length?'تولید نسخه‌ی جدید':'تولید برنامه'}</button>`}</div>
      ${running&&running.exact?`<div id="exbox" class="exbox">${exStepsHTML(running)}</div>`:''}
+     ${!running?`<label class="row" style="gap:8px;align-items:center;margin:10px 0 0;font-size:13px;color:var(--ink2);cursor:pointer"><input type="checkbox" data-act="virttog" ${S.settings.virtRooms!==false?'checked':''}><span>اول زمان و استاد؛ اگر کلاس کم آمد، جلسه به «کلاس کمبود» برود و آخر کار گزارش کمبود کلاس بیاید</span></label>`:''}
      ${!running&&S.settings.engine!=='fast'?`<div class="row" style="gap:8px;align-items:center;margin:10px 0 0;font-size:13px;color:var(--ink2)"><span>مهلت پله‌ی صفر</span><input type="number" min="1" max="120" value="${placeMin()}" data-ent="defs" data-f="placeMin" data-num style="width:70px"><span>دقیقه — بعد از آن با بهترین برنامه‌ی پیداشده به پله‌ی بعد می‌رود</span></div>`:''}
      ${typeof EX_WEBKIT!=='undefined'&&EX_WEBKIT&&!running&&S.settings.engine!=='fast'?`<div class="exwarn">در سافاری موتور پله‌ای و پیش‌نمایش‌ها اجرا نمی‌شوند و فقط جست‌وجوی ساده انجام می‌شود. برای بهترین نتیجه، همین فایل را با Chrome باز کنید.</div>`:''}
      ${running&&running.exact?'':`<div class="prog ${!running&&v?(v.ok===false?'bad':'done'):''}" id="prog"><i style="width:${running?(running.f*100).toFixed(1):(shownLog?100:0)}%"></i></div>
@@ -773,6 +778,11 @@ function entities(mode){if(mode==='list')return S.cohorts.map(c=>({id:c.id,name:
   if(mode==='room')return S.rooms.map(r=>({id:r.id,name:`${rName(r)} (${r.type})`}));
   return[{id:'all',name:'کل دانشکده'}]}
 // rules this version left out because they were impossible
+// shortage of rooms: sessions that had to go to a «کلاس کمبود»
+function shortageOf(V){const A=V&&V.assign||{},sl=slots(),by={};sessions().forEach(x=>{const a=A[x.sid];if(!a||a.d==null||!a.r||!String(a.r).startsWith('v:'))return;const t=String(a.r).split(':')[1];const T=by[t]||(by[t]={n:0,cells:{},list:[]});T.n++;T.list.push([x,a]);cellsLoose(a.s,x.h).forEach(c=>{const k=a.d+'-'+c;T.cells[k]=(T.cells[k]||0)+1})});
+  return Object.entries(by).map(([t,T])=>{const peak=Math.max(...Object.values(T.cells));const win={};Object.entries(T.cells).forEach(([k,n])=>{const[d,c]=k.split('-').map(Number);(win[d]??=[]).push([c,n])});
+    const when=Object.entries(win).map(([d,L])=>{L.sort((a,b)=>a[0]-b[0]);const R=[];L.forEach(([c,n])=>{const r=R[R.length-1];if(r&&r.e===c-1)r.e=c,r.n=Math.max(r.n,n);else R.push({b:c,e:c,n})});return R.map(r=>({d:+d,b:r.b,e:r.e,n:r.n,txt:`${DN[d]} ${sl[r.b]?.start}–${sl[r.e]?.end} (${fa(r.n)} کلاس)`}))}).flat();return{t,n:T.n,peak,when,list:T.list}})}
+function shortageHTML(V){const L=shortageOf(V);if(!L.length)return'';return`<details class="skipbar shortbar"><summary><b>کمبود کلاس: ${L.map(s=>`${fa(s.peak)} ${esc(s.t)}`).join('، ')} (حداکثرِ هم‌زمان)</b><span>${fa(L.reduce((a,s)=>a+s.n,0))} جلسه به «کلاس کمبود» رفت چون کلاس واقعیِ آزاد نبود. برای نامه‌ی درخواست کلاس، جزئیات را باز کنید یا «اکسل» بگیرید (شیت «کمبود کلاس»).</span></summary>${L.map(s=>`<p style="margin:8px 0 4px"><b>${esc(s.t)}</b> — ${fa(s.n)} جلسه، حداکثر ${fa(s.peak)} کلاس هم‌زمان</p><ul>${s.when.map(w=>`<li>${esc(w.txt)}</li>`).join('')}</ul>`).join('')}</details>`}
 // mandatory teachers: codes taken / minimum
 function mustHTML(V){const L=S.profs.filter(p=>p.must);if(!L.length||!V)return'';const cnt={},seen=new Set();sessions().forEach(x=>{const pid=pidOf(x,V);if(!pid||seen.has(x.sec))return;seen.add(x.sec);cnt[pid]=(cnt[pid]||0)+1});
   return`<div class="mustbar"><b>استادهای اجباری <small>(گرفته / حداقل)</small></b>${L.map(p=>{const g=cnt[p.id]||0,mn=num(p.minK),ok=mn>0?g>=mn:g>0;return`<span class="mtag ${ok?'ok':'bad'}" title="${esc(p.mustNote||'')}">${esc(p.name)} <b>${fa(g)} / ${mn>0?fa(mn):'بدون حداقل'}</b></span>`}).join('')}</div>`}
@@ -784,7 +794,7 @@ function pOutput(){const v=activeV();
   return ph('۰۶ — نتیجه','خروجی',`بلوک‌ها را بکشید و رها کنید تا جابه‌جا شوند؛ تداخل‌ها زنده بررسی می‌شوند. روی هر بلوک کلیک کنید برای تغییر استاد، کلاس یا قفل.`)+
   `${an.hard?`<div class="draftbar"><b>${v.final?'نهایی، ولی نیاز به بازبینی':'پیش‌نویس ناقص'}</b><span>${fa(an.hard)} نقص قطعی ${v.final?'بعد از ویرایش پیدا شد':'باقی مانده'} — پیگیری‌ها در نوار زیر</span></div>`
      :v.final?`<div class="draftbar final"><b>نهایی</b><span>«${esc(v.name)}» نسخه‌ی نهایی است.</span><button class="btn sm" data-act="printby" data-by="group">چاپ</button><button class="btn sm" data-act="xls">اکسل</button></div>`
-     :v.ok===false?`<div class="draftbar fixed"><b>نقص قطعی برطرف شد</b><span>این نسخه با نقص قطعی ساخته شده بود و با جابه‌جایی‌های شما درست شد.</span><button class="btn sm pri" data-act="vfinal">نهایی کن</button></div>`:''}${skippedHTML(v)}${mustHTML(v)}${fxbarHTML(v,an)}<div class="kpis">${kpi(fa(an.placed)+'<small>/'+fa(an.total)+'</small>','جلسه‌ی جای‌گذاری‌شده',an.placed===an.total?'ok':'warn')}${kpi(fa(an.hard),'نقص قطعی',an.hard?'err':'ok')}${kpi(fa(an.m.sgap),'پرت دانشجو (بازه)',an.m.sgap?'warn':'ok')}${kpi(fa(an.m.pgap),'پرت استاد (بازه)',an.m.pgap?'warn':'ok')}${kpi(an.m.ng?fa((an.m.sdays/an.m.ng).toFixed(1)):'—','میانگین روز حضور دانشجو','')}</div>
+     :v.ok===false?`<div class="draftbar fixed"><b>نقص قطعی برطرف شد</b><span>این نسخه با نقص قطعی ساخته شده بود و با جابه‌جایی‌های شما درست شد.</span><button class="btn sm pri" data-act="vfinal">نهایی کن</button></div>`:''}${skippedHTML(v)}${shortageHTML(v)}${mustHTML(v)}${fxbarHTML(v,an)}<div class="kpis">${kpi(fa(an.placed)+'<small>/'+fa(an.total)+'</small>','جلسه‌ی جای‌گذاری‌شده',an.placed===an.total?'ok':'warn')}${kpi(fa(an.hard),'نقص قطعی',an.hard?'err':'ok')}${kpi(fa(an.m.sgap),'پرت دانشجو (بازه)',an.m.sgap?'warn':'ok')}${kpi(fa(an.m.pgap),'پرت استاد (بازه)',an.m.pgap?'warn':'ok')}${kpi(an.m.ng?fa((an.m.sdays/an.m.ng).toFixed(1)):'—','میانگین روز حضور دانشجو','')}</div>
   <div class="vbar">
    ${OV.mode!=='all'&&OV.mode!=='stats'?`<select id="entsel">${ents.map(e=>`<option value="${e.id}" ${e.id===OV.ent?'selected':''}>${esc(e.name)}</option>`).join('')}</select>`:''}
    <select id="termsel" title="خروجی (اکسل و چاپ) و ساخت دوباره برای یک ترم"><option value="">خروجی: همه‌ی ترم‌ها</option>${S.cohorts.map(c=>`<option value="${c.id}" ${OV.term===c.id?'selected':''}>خروجی: ${esc(c.name)}</option>`).join('')}</select>${termC()?`<button class="btn sm" data-act="rerunterm" title="بقیه‌ی ترم‌ها همان‌طور که هستند می‌مانند">ساخت دوباره‌ی فقط ${esc(termC().name)}</button>`:''}
@@ -1071,10 +1081,10 @@ function dayPlan(V,item,RES=[]){const A=V.assign||{},all=sessions(),sl=slots(),b
 
 // ================= hybrid engine: fast search → exact CP-SAT (proof, diagnosis, decision, optimum) =================
 // stages: fast search, then one step per rule in the operator's order of importance (settings), then the details
-const EX_NAMES={pmin:'حداقل کد استاد اجباری',pmust:'کد بیشتر برای استاد اجباری',pdiv:'کم‌تنوعی درس استاد',ppat:'ترجیح الگوی دسترسی استاد',place:'جای دادن همه‌ی جلسه‌ها',sdays:'سقف روز دانشجو',sgap:'پرت دانشجو',pgap:'پرت زمانی استاد',pdays:'سقف روز استاد',minor:'جزئیات'};
-const EX_DESC={pmin:'هر استاد اجباری که «حداقل کد» دارد دست‌کم همین تعداد گروه بگیرد',pmust:'استادهای اجباریِ بدون عدد تا جای ممکن کد بگیرند',pdiv:'هر استاد تا جای ممکن گروه‌هایش را از درس‌های کمتری بگیرد (مثلاً ۳ کد از یک درس به‌جای ۳ درس متفاوت)',ppat:'استادهایی که چند الگوی دسترسی دارند، تا جای ممکن الگوی با اولویت بهتر را بگیرند',place:'اگر نقطه‌ی شروع تداخل دارد، اول هر جلسه یک جای بی‌تداخل پیدا می‌کند',sdays:'هر گروه تا جای ممکن در سقف روزش؛ اگر نشد، فقط همان گروه',sgap:'کم کردن فاصله‌ی خالی بین کلاس‌های دانشجو',pgap:'کم کردن فاصله‌ی خالی استادها',pdays:'روزهای حضور استاد در سقفش',minor:'اولویت استاد، موازی بودن، کلاس جایگزین'};
+const EX_NAMES={vroom:'کم کردن «کلاس کمبود»',pmin:'حداقل کد استاد اجباری',pmust:'کد بیشتر برای استاد اجباری',pdiv:'کم‌تنوعی درس استاد',ppat:'ترجیح الگوی دسترسی استاد',place:'جای دادن همه‌ی جلسه‌ها',sdays:'سقف روز دانشجو',sgap:'پرت دانشجو',pgap:'پرت زمانی استاد',pdays:'سقف روز استاد',minor:'جزئیات'};
+const EX_DESC={vroom:'تا جای ممکن کلاس واقعی؛ بقیه در گزارش کمبود کلاس',pmin:'هر استاد اجباری که «حداقل کد» دارد دست‌کم همین تعداد گروه بگیرد',pmust:'استادهای اجباریِ بدون عدد تا جای ممکن کد بگیرند',pdiv:'هر استاد تا جای ممکن گروه‌هایش را از درس‌های کمتری بگیرد (مثلاً ۳ کد از یک درس به‌جای ۳ درس متفاوت)',ppat:'استادهایی که چند الگوی دسترسی دارند، تا جای ممکن الگوی با اولویت بهتر را بگیرند',place:'اگر نقطه‌ی شروع تداخل دارد، اول هر جلسه یک جای بی‌تداخل پیدا می‌کند',sdays:'هر گروه تا جای ممکن در سقف روزش؛ اگر نشد، فقط همان گروه',sgap:'کم کردن فاصله‌ی خالی بین کلاس‌های دانشجو',pgap:'کم کردن فاصله‌ی خالی استادها',pdays:'روزهای حضور استاد در سقفش',minor:'اولویت استاد، موازی بودن، کلاس جایگزین'};
 let EX_STAGES=[];
-function exPlan(){EX_STAGES=[{k:'fast',t:'جست‌وجوی سریع',d:'یک چینش کامل، به‌عنوان نقطه‌ی شروع'},{k:'place',t:'پله‌ی صفر: '+EX_NAMES.place,d:EX_DESC.place},...(S.profs.some(p=>p.must&&num(p.minK)>0)?[{k:'pmin',t:'قطعی: '+EX_NAMES.pmin,d:EX_DESC.pmin}]:[]),...exImp().filter(k=>k!=='pmust'||S.profs.some(p=>p.must&&!(num(p.minK)>0))).map((k,i)=>({k,t:`پله‌ی ${fa(i+1)}: ${EX_NAMES[k]}`,d:EX_DESC[k]})),{k:'minor',t:'جزئیات',d:EX_DESC.minor}]}
+function exPlan(){EX_STAGES=[{k:'fast',t:'جست‌وجوی سریع',d:'یک چینش کامل، به‌عنوان نقطه‌ی شروع'},{k:'place',t:'پله‌ی صفر: '+EX_NAMES.place,d:EX_DESC.place},...(S.profs.some(p=>p.must&&num(p.minK)>0)?[{k:'pmin',t:'قطعی: '+EX_NAMES.pmin,d:EX_DESC.pmin}]:[]),...exImp().filter(k=>k!=='pmust'||S.profs.some(p=>p.must&&!(num(p.minK)>0))).map((k,i)=>({k,t:`پله‌ی ${fa(i+1)}: ${EX_NAMES[k]}`,d:EX_DESC[k]})),...(S.settings.virtRooms!==false?[{k:'vroom',t:'پله‌ی آخر: '+EX_NAMES.vroom,d:EX_DESC.vroom}]:[]),{k:'minor',t:'جزئیات',d:EX_DESC.minor}]}
 let exW=null;
 // Safari (and every iPhone/iPad browser) runs on WebKit, whose WebAssembly engine runs this solver very slowly and its memory
 // keeps growing until the page is killed — so there the exact stage is not started
@@ -1312,7 +1322,7 @@ function printBy(by){const v=activeV();if(!v)return;const an=analyze(v),L=OV.mod
     if(sessions().some(x=>x.c.id===c.id&&v.assign[x.sid]&&v.assign[x.sid].d===d))pages.push({html:viewHTML(v,an,'all',{d,c:c.id},true)})}));
   if(!pages.length){toast('چیزی برای چاپ نیست');return}printPages(pages)}
 
-const BUILD='۱۴۰۵/۰۹/۲۷ — نسخه‌ی ۵۱';
+const BUILD='۱۴۰۵/۰۹/۲۷ — نسخه‌ی ۵۲';
 
 // ================= events =================
 document.addEventListener('click',ev=>{
@@ -1358,6 +1368,7 @@ document.addEventListener('click',ev=>{
     cohsort(){cohSort=!cohSort;render();return false},
     cmove(){const i=+t.dataset.i,j=i+ +t.dataset.dir;if(j<0||j>=S.cohorts.length)return false;const[c]=S.cohorts.splice(i,1);S.cohorts.splice(j,0,c)},
     clvl(){cohLvl=t.dataset.f;render();return false},
+    virttog(){st.virtRooms=st.virtRooms===false},
     pmusttog(){const p=profById(t.dataset.id);if(!p)return false;p.must=!p.must;if(!p.must)p.minK=0},
     cohday(){const c=S.cohorts.find(z=>z.id===t.dataset.id);if(!c)return false;const d=+t.dataset.d;c.days=c.days||[];c.days.includes(d)?c.days.splice(c.days.indexOf(d),1):c.days.push(d);c.days.sort((a,b)=>a-b)},
     addgrp(){const c=C();c.groups.push({id:uid(),name:fa(c.groups.length+1),size:num(st.defs?.gSize)||50})},
@@ -1484,8 +1495,9 @@ function exportScheduleXLSX(){const v=activeV();if(!v)return;const wb=XLSX.utils
   const flat=[['ورودی','گروه','درس','استاد','اولویت','جلسه','H','روز','شروع','پایان','ساعت','کلاس','نوع کلاس','دانشکده‌ی کلاس','دانشکده‌ی ورودی']];
   all.forEach(x=>{const a=A[x.sid],cl=a?cellsLoose(a.s,x.h):[];const pid=pidOf(x,v);const e=eligOf(x.co.name).find(z=>z.p.id===pid);
     flat.push([x.c.name,x.g.name,x.co.name,pName(x,v),e?num(e.t.pri)||1:'',x.j+1,x.h,a?DN[a.d]:'جای‌گذاری نشده',a?sl[a.s]?.start:'',cl.length?sl[cl[cl.length-1]]?.end:'',a?tspan(a.s,x.h):'',a&&a.r?roomById(a.r)?.name:'',a&&a.r?roomById(a.r)?.type:'',a&&a.r?roomById(a.r)?.fac||'':'',x.c.fac||''])});
-  const ws=XLSX.utils.aoa_to_sheet(flat);ws['!cols']=[14,6,30,20,6,6,4,10,8,8,14,10,10,20,20].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,sheetName('کلان',used));
-  wb.SheetNames.unshift(wb.SheetNames.pop());
+  const ws=XLSX.utils.aoa_to_sheet(flat);ws['!cols']=[14,6,30,20,6,6,4,10,8,8,14,10,10,20,20].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,sheetName('کلان',used));const KN=wb.SheetNames[wb.SheetNames.length-1];
+  {const SG=shortageOf(v).filter(s=>!tc||s.list.some(([x])=>x.c.id===tc.id));if(SG.length){const rows=[['نوع کلاس','حداکثر کلاسِ هم‌زمانِ کم','روز','از','تا','تعداد کلاس کم در این بازه']];SG.forEach(s=>s.when.forEach(w=>rows.push([s.t,s.peak,DN[w.d],sl[w.b]?.start,sl[w.e]?.end,w.n])));rows.push([]);rows.push(['ورودی','گروه','درس','استاد','روز','ساعت','نوع کلاس']);SG.forEach(s=>s.list.filter(([x])=>!tc||x.c.id===tc.id).forEach(([x,a])=>rows.push([x.c.name,x.g.name,x.co.name,pName(x,v),DN[a.d],tspan(a.s,x.h),s.t])));const w2=XLSX.utils.aoa_to_sheet(rows);w2['!cols']=[14,20,30,20,10,14,12].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,w2,sheetName('کمبود کلاس',used))}}
+  wb.SheetNames.splice(wb.SheetNames.indexOf(KN),1);wb.SheetNames.unshift(KN);
   writeX(wb,`کلاسورت - برنامه ${v.name.replace(/‌/g,' ')}${tc?' - '+tc.name:''}.xlsx`)}
 
 // ================= excel: data template / export / import =================
@@ -1654,7 +1666,7 @@ const HELP=[
  ['درس عملی و نظری','درس نظری برای هر گروه یک استاد می‌گیرد. درس عملی برای هر گروه دو استاد می‌گیرد که هر کدام نصف گروه را دارند و دانشجو یکی را انتخاب می‌کند؛ این دو کلاس لازم نیست هم‌زمان باشند.'],
  ['محدودیت‌های درس','در «تنظیمات بیشتر» هر درس می‌توانید روزهای مجاز، زودترین شروع، دیرترین پایان و یک کلاس ثابت تعیین کنید. برنامه فقط در همین چارچوب می‌چیند؛ اگر چارچوب جایی باقی نگذارد، قبل از اجرا هشدار قطعی می‌دهد. این محدودیت‌ها در اکسل هم می‌آیند: ستون‌های «روزهای مجاز درس»، «زودترین شروع»، «دیرترین پایان» و «کلاس ثابت» در شیت دروس. ساعت هر جلسه هم از واحدها ساخته می‌شود: نظری n واحد = n ساعت و عملی n واحد = ۲n ساعت در هفته؛ با عوض کردن واحد یا «جلسه در هفته»، «H هر جلسه» خودش به‌روز می‌شود، و اگر کل ساعت بر تعداد جلسه بخش‌پذیر نباشد هشدار می‌دهد.'],
  ['قفل‌ها','در پایین هر ورودی، «قفل‌ها» را باز کنید. قفل زمان یک جلسه‌ی یک گروه را به روز و ساعت مشخص می‌بندد (در درس عملی دوکلاسه، فقط همان کلاس). در قفل زمان می‌توانید استاد را هم انتخاب کنید (پیش‌فرض «هر استاد»)؛ در درس عملیِ نصف‌شده، نیمه را هم انتخاب کنید (اگر «هر دو نیمه» باشد، استاد برای نیمه‌ی ۱ قفل می‌شود). قفل کلاس یک درس (یا یکی از استادهایش) را همیشه در یک کلاس می‌نشاند. قفل استاد یعنی «این استاد این درس را فقط این روز و این ساعت می‌گوید»: گروه را برنامه انتخاب می‌کند، استاد حتماً حداقل یک گروه از این درس را می‌گیرد و همه‌ی جلسه‌هایش از این درس فقط در زمان‌های قفل شروع می‌شوند؛ برای چند زمان (مثلاً درس دوجلسه‌ای) چند ردیف بزنید. استاد باید در فهرست استادهای آن درس باشد. اگر قفلی ناممکن باشد (مثلاً استادِ قفل‌شده در آن ساعت در دسترس نیست، یا روز قفل فعال نیست)، برنامه اصلاً شروع نمی‌شود و فهرست قفل‌های ناممکن را نشان می‌دهد تا اصلاحشان کنید. در پنجره‌ی پیش‌نمایش با زدن روی هر کلاس، و در جدول خروجی با کلید «قفل زمان و استاد»، زمان و استاد فعلی آن جلسه با هم قفل می‌شوند؛ این قفل‌ها بعد از پایان کار هم می‌مانند. در قفل زمان و قفل استاد می‌توانید ساعت را «— هر ساعت —» بگذارید تا فقط روز قفل شود و ساعت را برنامه انتخاب کند. اگر هنگام «تولید برنامه» قانونی ناممکن باشد (قفل، روزهای مجاز، سقف کل کد، الگوی دسترسی، درسی که هیچ استادی ندارد، یا درسی که هیچ زمان و کلاس مناسبی برایش نمی‌ماند)، پنجره‌ای فهرستشان را نشان می‌دهد با دو دکمه: «اصلاح می‌کنم» یا «بدون این‌ها بساز». در حالت دوم برنامه فقط همان قانون‌ها را در این اجرا کنار می‌گذارد، بقیه را رعایت می‌کند و بالای صفحه‌ی خروجی، زیر عنوان «… قانون انجام نشد چون ناممکن بود»، فهرستشان را با نسخه نگه می‌دارد. چیزی از داده‌ها پاک نمی‌شود.'],
- ['تولید برنامه','دکمه‌ی تولید را بزنید. اول یک «جست‌وجوی سریع» (حداکثر یک دقیقه) نقطه‌ی شروع می‌سازد. اگر داده خیلی فشرده باشد و نقطه‌ی شروع تداخل داشته باشد، «پله‌ی صفر» اول برای هر جلسه یک جای بی‌تداخل پیدا می‌کند (روی داده‌ی خیلی فشرده ممکن است ده تا بیست دقیقه طول بکشد؛ عدد «جلسه‌ی بی‌جا» کم‌کم پایین می‌آید). اگر در آخر یکی دو جلسه بی‌جا بماند، در سینی می‌رود تا دستی بچینید. بعد موتور پله‌پله جلو می‌رود: یک پله برای هر قانون به ترتیب تنظیمات و در آخر «جزئیات» (اولویت استاد، موازی بودن، کلاس جایگزین). در هر پله، کلاس‌های چند گروه یا چند استاد یا یک روز آزاد می‌شوند و بقیه ثابت می‌مانند تا آن بخش بهتر چیده شود. وقتی پله‌ای دیگر بهتر نشود، پله‌ی بعد شروع می‌شود. «رد شدن از این پله» در کارت همان پله، بعد از دور فعلی می‌رود پله‌ی بعد. «همین کافی است» بهترین چینشِ تا آن لحظه را نگه می‌دارد. «مهلت پله‌ی صفر» (پیش‌فرض ۲۰ دقیقه، زیر دکمه‌ی تولید برنامه) سقف زمانِ پله‌ی صفر است: بعد از آن موتور با بهترین برنامه‌ی بدون تداخلی که پیدا کرده به پله‌ی ۱ می‌رود. اگر تا آن موقع هیچ برنامه‌ی بدون تداخلی پیدا نشده باشد، پنجره‌ی «برنامه‌ی دقیق پیدا نشد» علت را می‌گوید و جلسه‌هایی را که با قانون‌های قطعی جور نبودند فهرست می‌کند. اگر برنامه‌ی جست‌وجوی سریع با قانون‌های قطعی جور نباشد، موتور فقط همان جلسه‌ها را کنار می‌گذارد (و در لاگ می‌نویسد کدام‌ها)، و اگر لازم شد از حالت خالی شروع می‌کند.'],
+ ['تولید برنامه','دکمه‌ی تولید را بزنید. اول یک «جست‌وجوی سریع» (حداکثر یک دقیقه) نقطه‌ی شروع می‌سازد. اگر داده خیلی فشرده باشد و نقطه‌ی شروع تداخل داشته باشد، «پله‌ی صفر» اول برای هر جلسه یک جای بی‌تداخل پیدا می‌کند (روی داده‌ی خیلی فشرده ممکن است ده تا بیست دقیقه طول بکشد؛ عدد «جلسه‌ی بی‌جا» کم‌کم پایین می‌آید). اگر در آخر یکی دو جلسه بی‌جا بماند، در سینی می‌رود تا دستی بچینید. بعد موتور پله‌پله جلو می‌رود: یک پله برای هر قانون به ترتیب تنظیمات و در آخر «جزئیات» (اولویت استاد، موازی بودن، کلاس جایگزین). در هر پله، کلاس‌های چند گروه یا چند استاد یا یک روز آزاد می‌شوند و بقیه ثابت می‌مانند تا آن بخش بهتر چیده شود. وقتی پله‌ای دیگر بهتر نشود، پله‌ی بعد شروع می‌شود. «رد شدن از این پله» در کارت همان پله، بعد از دور فعلی می‌رود پله‌ی بعد. «همین کافی است» بهترین چینشِ تا آن لحظه را نگه می‌دارد. «مهلت پله‌ی صفر» (پیش‌فرض ۲۰ دقیقه، زیر دکمه‌ی تولید برنامه) سقف زمانِ پله‌ی صفر است: بعد از آن موتور با بهترین برنامه‌ی بدون تداخلی که پیدا کرده به پله‌ی ۱ می‌رود. اگر تا آن موقع هیچ برنامه‌ی بدون تداخلی پیدا نشده باشد، پنجره‌ی «برنامه‌ی دقیق پیدا نشد» علت را می‌گوید و جلسه‌هایی را که با قانون‌های قطعی جور نبودند فهرست می‌کند. اگر برنامه‌ی جست‌وجوی سریع با قانون‌های قطعی جور نباشد، موتور فقط همان جلسه‌ها را کنار می‌گذارد (و در لاگ می‌نویسد کدام‌ها)، و اگر لازم شد از حالت خالی شروع می‌کند. «اول زمان و استاد؛ اگر کلاس کم آمد…» (زیر دکمه‌ی تولید برنامه، پیش‌فرض روشن): وقتی کلاس واقعیِ آزاد نیست، جلسه به‌جای جا نیفتادن به یک «کلاس کمبود» (مثلاً «کمبود — نظری ۲») می‌رود. موتور تا جای ممکن کلاس واقعی می‌دهد (در موتور دقیق یک پله‌ی آخرِ جدا). در صفحه‌ی خروجی نوار «کمبود کلاس» می‌گوید از هر نوع چند کلاسِ هم‌زمان و در چه روز و ساعتی کم است، و اکسل خروجی شیت «کمبود کلاس» دارد برای نامه‌ی درخواست کلاس.'],
  ['پیش‌نویس ناقص','اگر نسخه‌ای نقص قطعی (مثل تداخل) داشته باشد، بالای خروجی برچسب «پیش‌نویس ناقص» می‌گیرد. اگر با جابه‌جا کردن بلوک‌ها نقص قطعی را برطرف کنید، نوار سبز می‌شود و دکمه‌ی «نهایی کن» می‌آید؛ اگر هنوز نقص ملایم (مثل پرت) مانده باشد، قبل از نهایی کردن خلاصه‌اش را می‌بینید. نسخه‌ی نهایی در جدول نسخه‌ها و بالای خروجی برچسب «نهایی» دارد.'],
  ['پیش‌نمایش و تأیید','هر وقت برنامه‌ی کاملی آماده شود و بعد هر بار که محسوس بهتر شود (یک گروه کمتر از سقف روز رد شود، یا پرت‌ها دست‌کم ۱۰٪ یا ۲ بازه کم شود؛ حداکثر هر یک دقیقه یک‌بار)، پنجره‌ی تمام‌صفحه‌ی پیش‌نمایش باز می‌شود: نمای کلان، یک تب برای هر گروه، خلاصه‌ی عددی با تغییر نسبت به پیش‌نمایش قبلی، و کلاس‌های جابه‌جاشده با حاشیه‌ی نارنجی. «همین نهایی است» آن را نسخه‌ی نهایی می‌کند و به خروجی می‌رود؛ «بهترش کن» ادامه می‌دهد؛ «ذخیره‌ی پیش‌نویس» یک نسخه‌ی کمکی می‌سازد و پنجره باز می‌ماند. اگر ۵ دقیقه بهبود محسوسی پیدا نشود، پیش‌نمایشی با پیام «احتمالاً همین بهترین است» می‌آید. اگر در تب دیگری باشید، عنوان تب عوض می‌شود و صدای کوتاهی پخش می‌شود.'],,
  ['اعلام هزینه','دو جا قبل از ادامه می‌پرسد: وقتی قانونی به صفر نمی‌رسد («کمتر از ۸ ممکن نیست» یعنی ثابت شده؛ «بهترین پیداشده» یعنی ثابت نشده)، و وقتی بهتر شدن یک قانون قانون دیگری را بدتر می‌کند. «قبول، ادامه» با همان ادامه می‌دهد. «راه دیگری امتحان کن» در حالت اول کمی از قانون قبلی کوتاه می‌آید تا این عدد پایین بیاید و نتیجه را دوباره نشان می‌دهد؛ در حالت دوم دنبال راهی می‌گردد که هیچ قانونی بدتر نشود.'],,
